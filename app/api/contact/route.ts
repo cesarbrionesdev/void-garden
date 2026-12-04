@@ -13,8 +13,9 @@ const contactSchema = z.object({
   name: z.string().trim().min(2).max(80),
   email: z.string().trim().email().max(160),
   message: z.string().trim().min(20).max(4_000),
-  // Honeypot: los humanos no lo ven y lo dejan vacío.
-  website: z.string().max(0).optional(),
+  // Honeypot: los humanos no lo ven y lo dejan vacío. No lo validamos aquí
+  // para poder responder "ok" en silencio cuando viene relleno.
+  website: z.string().max(1_000).optional(),
 });
 
 type RateBucket = { count: number; resetAt: number };
