@@ -1,0 +1,179 @@
+import {
+  Download,
+  EyeOff,
+  Image as ImageIcon,
+  Pencil,
+  Send,
+  Trash2,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import type { AdminPost } from "./types";
+import {
+  downloadMdx,
+  postTiming,
+  statusLabels,
+  statusStyles,
+} from "./utils";
+import { cn } from "@/lib/utils";
+
+export function AdminPostList({
+  posts,
+  onEdit,
+  onPublish,
+  onUnpublish,
+  onDelete,
+}: {
+  posts: AdminPost[];
+  onEdit: (post: AdminPost) => void;
+  onPublish: (post: AdminPost) => void;
+  onUnpublish: (post: AdminPost) => void;
+  onDelete: (post: AdminPost) => void;
+}) {
+  return (
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-border/70 bg-card/60">
+      {posts.map((post, index) => (
+        <article
+          key={post.id}
+          className={cn(
+            "group min-w-0 p-4 transition-colors hover:bg-muted/20 sm:p-5",
+            index > 0 && "border-t border-border/70",
+          )}
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 gap-4">
+              <div
+                className="relative hidden h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted bg-cover bg-center sm:block"
+                style={
+                  post.cover
+                    ? { backgroundImage: `url("${post.cover}")` }
+                    : undefined
+                }
+                aria-hidden="true"
+              >
+                {!post.cover ? (
+                  <ImageIcon className="absolute inset-0 m-auto size-5 text-muted-foreground" />
+                ) : null}
+              </div>
+
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full border px-2 py-0.5 text-[0.62rem] font-medium",
+                      statusStyles[post.status],
+                    )}
+                  >
+                    {statusLabels[post.status]}
+                  </span>
+                  <span className="text-[0.62rem] text-muted-foreground">
+                    {post.category}
+                  </span>
+                  {post.featured ? (
+                    <span className="text-[0.62rem] text-brand">Destacada</span>
+                  ) : null}
+                </div>
+
+                <h3 className="mt-1.5 line-clamp-2 font-serif text-xl font-medium tracking-[-0.02em]">
+                  {post.title || "Sin título"}
+                </h3>
+                <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
+                  {post.description || "Sin descripción"}
+                </p>
+                <p className="mt-2 break-words text-[0.68rem] text-muted-foreground">
+                  {postTiming(post)} · /blog/{post.slug || "sin-slug"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1 self-end lg:self-auto">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => onEdit(post)}
+                aria-label={`Editar ${post.title}`}
+                title="Editar"
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+              </Button>
+
+              {post.status === "published" ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => onUnpublish(post)}
+                  aria-label={`Despublicar ${post.title}`}
+                  title="Despublicar"
+                >
+                  <EyeOff className="size-3.5" aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => onPublish(post)}
+                  aria-label={`Publicar ${post.title}`}
+                  title="Publicar ahora"
+                >
+                  <Send className="size-3.5" aria-hidden="true" />
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => downloadMdx(post)}
+                aria-label={`Exportar ${post.title} como MDX`}
+                title="Exportar MDX"
+              >
+                <Download className="size-3.5" aria-hidden="true" />
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => onDelete(post)}
+                aria-label={`Eliminar ${post.title}`}
+                title="Eliminar"
+                className="text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export function EmptyPosts({
+  onCreate,
+  filtered = false,
+}: {
+  onCreate: () => void;
+  filtered?: boolean;
+}) {
+  return (
+    <div className="rounded-2xl border border-dashed border-border/80 bg-card/30 px-6 py-16 text-center">
+      <p className="font-serif text-2xl font-medium">
+        {filtered ? "No hay notas con ese filtro" : "Todavía no hay notas"}
+      </p>
+      <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
+        {filtered
+          ? "Prueba con otra búsqueda o cambia el estado."
+          : "Crea la primera entrada del panel. Los cambios se guardan en este navegador mientras conectas Supabase."}
+      </p>
+      {!filtered ? (
+        <Button type="button" onClick={onCreate} className="mt-5">
+          Crear la primera nota
+        </Button>
+      ) : null}
+    </div>
+  );
+}

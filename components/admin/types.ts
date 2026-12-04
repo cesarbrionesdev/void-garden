@@ -1,0 +1,55 @@
+export type AdminPostStatus = "draft" | "scheduled" | "published";
+
+export type AdminPost = {
+  id: string;
+  title: string;
+  slug: string;
+  description: string;
+  content: string;
+  cover: string;
+  coverAlt: string;
+  date: string;
+  scheduledFor: string;
+  author: string;
+  category: string;
+  tags: string[];
+  featured: boolean;
+  status: AdminPostStatus;
+  seoTitle: string;
+  seoDescription: string;
+  updatedAt: string;
+};
+
+export const ADMIN_POSTS_KEY = "void-garden-admin-posts-v1";
+
+export const ADMIN_CATEGORIES = [
+  "Series",
+  "Libros",
+  "Cine",
+  "Videojuegos",
+  "Fotografía",
+  "Música",
+  "Diario",
+] as const;
+
+export function createEmptyPost(author: string): AdminPost {
+  return {
+    id: "",
+    title: "",
+    slug: "",
+    description: "",
+    content: "",
+    cover: "",
+    coverAlt: "",
+    date: new Date().toISOString().slice(0, 10),
+    scheduledFor: "",
+    author,
+    category: "Series",
+    tags: [],
+    featured: false,
+    status: "draft",
+    seoTitle: "",
+    seoDescription: "",
+    updatedAt: "",
+  };
+}
