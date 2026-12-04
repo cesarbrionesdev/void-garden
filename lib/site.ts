@@ -10,7 +10,7 @@ export const siteConfig = {
   ),
   locale: "es_ES",
   language: "es",
-  email: "hola@voidgarden.blog",
+  email: "caesarbriones43@gmail.com",
   author: {
     name: "Cesar Briones",
     role: "Ingeniero en sistemas · Analista de historias",

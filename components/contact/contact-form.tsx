@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Send } from "lucide-react";
+import { CheckCircle2, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,24 +10,63 @@ import { siteConfig } from "@/lib/site";
 const fieldClasses =
   "h-10 rounded-lg border-border/80 bg-background shadow-none";
 
+type Status =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "success" }
+  | { kind: "error"; message: string };
+
 export function ContactForm() {
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<Status>({ kind: "idle" });
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const name = String(formData.get("name") ?? "").trim();
-    const email = String(formData.get("email") ?? "").trim();
-    const message = String(formData.get("message") ?? "").trim();
 
-    const subject = encodeURIComponent(`Consulta de ${name} desde Void Garden`);
-    const body = encodeURIComponent(
-      `Nombre: ${name}\nCorreo: ${email}\n\n${message}`,
-    );
+    if (status.kind === "sending") return;
 
-    setStatus("Abriendo tu aplicación de correo…");
-    window.location.href = `mailto:${siteConfig.email}?subject=${subject}&body=${body}`;
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const payload = {
+      name: String(formData.get("name") ?? "").trim(),
+      email: String(formData.get("email") ?? "").trim(),
+      message: String(formData.get("message") ?? "").trim(),
+      website: String(formData.get("website") ?? "").trim(),
+    };
+
+    setStatus({ kind: "sending" });
+
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        message?: string;
+      } | null;
+
+      if (!response.ok) {
+        setStatus({
+          kind: "error",
+          message:
+            data?.message ??
+            "No se pudo enviar el mensaje. Inténtalo de nuevo.",
+        });
+        return;
+      }
+
+      form.reset();
+      setStatus({ kind: "success" });
+    } catch {
+      setStatus({
+        kind: "error",
+        message: "Sin conexión. Revisa tu red e inténtalo otra vez.",
+      });
+    }
   }
+
+  const sending = status.kind === "sending";
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -40,6 +79,8 @@ export function ContactForm() {
             id="name"
             name="name"
             required
+            minLength={2}
+            maxLength={80}
             autoComplete="name"
             placeholder="Cómo te llamas"
             className={fieldClasses}
@@ -54,6 +95,7 @@ export function ContactForm() {
             name="email"
             type="email"
             required
+            maxLength={160}
             autoComplete="email"
             placeholder="tu@correo.com"
             className={fieldClasses}
@@ -70,24 +112,55 @@ export function ContactForm() {
           name="message"
           required
           minLength={20}
+          maxLength={4000}
           rows={7}
           placeholder="Cuéntame qué tienes en mente: una recomendación, una duda o una conversación sobre algo que viste en el cuaderno."
           className="w-full resize-y rounded-lg border border-border/80 bg-background px-3 py-2.5 text-sm leading-relaxed shadow-none transition-colors outline-none placeholder:text-muted-foreground/70 focus-visible:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/20"
         />
       </div>
 
+      {/* Honeypot anti-spam: oculto para personas, tentador para bots. */}
+      <div className="hidden" aria-hidden="true">
+        <label htmlFor="website">No rellenar</label>
+        <input
+          id="website"
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+        />
+      </div>
+
       <div className="flex flex-wrap items-center gap-4">
-        <Button type="submit">
+        <Button type="submit" disabled={sending}>
           <Send className="size-4" aria-hidden="true" />
-          Preparar correo
+          {sending ? "Enviando…" : "Enviar mensaje"}
         </Button>
         <p className="text-xs text-muted-foreground">
-          Se abrirá tu cliente de correo. No se envía nada desde este sitio.
+          Llega directo a mi correo. Normalmente respondo en un par de días.
         </p>
       </div>
 
-      <p className="min-h-5 text-sm text-brand" role="status" aria-live="polite">
-        {status}
+      <p
+        className="min-h-5 text-sm"
+        role="status"
+        aria-live="polite"
+        data-kind={status.kind}
+      >
+        {status.kind === "success" ? (
+          <span className="inline-flex items-center gap-2 text-brand">
+            <CheckCircle2 className="size-4" aria-hidden="true" />
+            Mensaje enviado. Gracias por escribir, te responderé pronto.
+          </span>
+        ) : status.kind === "error" ? (
+          <span className="text-destructive">
+            {status.message} También puedes escribirme a{" "}
+            <a href={`mailto:${siteConfig.email}`} className="underline">
+              {siteConfig.email}
+            </a>
+            .
+          </span>
+        ) : null}
       </p>
     </form>
   );

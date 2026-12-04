@@ -9,7 +9,7 @@ import { siteConfig } from "@/lib/site";
 export const metadata: Metadata = createPageMetadata({
   title: "Contacto",
   description:
-    "¿Tienes una recomendación, una pregunta o simplemente quieres hablar de un libro, una película o un juego? Escríbeme. El formulario prepara un correo en tu cliente.",
+    "¿Tienes una recomendación, una pregunta o simplemente quieres hablar de un libro, una película o un juego? Escríbeme: el mensaje llega directo a mi correo.",
   path: "/contacto",
 });
 
@@ -54,12 +54,11 @@ export default function ContactPage() {
             <div className="mt-8 rounded-xl border border-border/70 bg-muted/30 p-5">
               <p className="flex items-center gap-2 text-sm font-medium">
                 <MessageSquare className="size-4 text-brand" aria-hidden="true" />
-                Sin backend
+                Llega a mi correo
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Este sitio es estático. El formulario no guarda datos ni los
-                envía a un servidor: prepara un correo en tu aplicación habitual.
-                Nada sale de tu dispositivo hasta que decidas enviarlo.
+                El formulario envía el mensaje a mi buzón. Solo lo uso para
+                responderte; nada se publica ni se comparte.
               </p>
             </div>
           </aside>
