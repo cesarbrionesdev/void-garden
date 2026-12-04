@@ -33,8 +33,11 @@ function revalidatePost(slug?: string) {
   }
 }
 
+// El sync solo trae notas con `published_at <= now`. Anclamos la fecha al
+// inicio del día UTC (y no al mediodía) para que una nota publicada hoy se vea
+// de inmediato en el sitio, sin esperar a las 12:00 UTC.
 function publishedAtFromDate(date: string) {
-  const parsed = new Date(`${date}T12:00:00.000Z`);
+  const parsed = new Date(`${date}T00:00:00.000Z`);
   return Number.isNaN(parsed.getTime())
     ? new Date().toISOString()
     : parsed.toISOString();
