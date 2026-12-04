@@ -28,6 +28,16 @@ export function toIsoDateTime(date: string): string {
   return new Date(`${date}T12:00:00Z`).toISOString();
 }
 
+// "Hoy" en la zona horaria del navegador. No usar `toISOString()`, que devuelve
+// la fecha en UTC: por la tarde en México ya es "mañana" en UTC y las notas
+// nacían con la fecha del día siguiente.
+export function todayLocal(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 export function readingTimeLabel(minutes: number): string {
   return `${minutes} min de lectura`;
 }

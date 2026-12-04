@@ -1,5 +1,7 @@
 export type AdminPostStatus = "draft" | "scheduled" | "published";
 
+import { todayLocal } from "@/lib/utils";
+
 export type AdminPost = {
   id: string;
   title: string;
@@ -39,7 +41,7 @@ export function createEmptyPost(author: string): AdminPost {
     content: "",
     cover: "",
     coverAlt: "",
-    date: new Date().toISOString().slice(0, 10),
+    date: todayLocal(),
     scheduledFor: "",
     author,
     category: "Series",

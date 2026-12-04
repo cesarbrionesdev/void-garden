@@ -12,7 +12,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn, slugify } from "@/lib/utils";
+import { cn, slugify, todayLocal } from "@/lib/utils";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   ADMIN_CATEGORIES,
@@ -120,7 +120,7 @@ export function AdminEditor({
   async function handleSave(mode: SaveMode) {
     if (saving || uploadingCover) return;
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayLocal();
     const status: AdminPostStatus =
       mode === "publish"
         ? "published"
