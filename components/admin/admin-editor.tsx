@@ -26,6 +26,20 @@ const fieldClass =
 const textareaClass =
   "w-full rounded-lg border border-border/80 bg-background px-3 py-2.5 text-sm leading-relaxed outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-brand/50 focus:ring-2 focus:ring-brand/15";
 
+// Límites del frontmatter público (lib/posts.ts). Si se superan, el build
+// falla; y si se superan en el schema del admin, el guardado se rechaza.
+const SEO_TITLE_MAX = 65;
+const SEO_DESCRIPTION_MAX = 160;
+
+function clampSeo(value: string, max: number) {
+  const trimmed = value.trim();
+  if (trimmed.length <= max) return trimmed;
+
+  const cut = trimmed.slice(0, max);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trim();
+}
+
 type SaveMode = "save" | "publish" | "schedule";
 
 export function AdminEditor({
@@ -77,11 +91,26 @@ export function AdminEditor({
     if (target.description.trim().length < 40) {
       return "La descripción debe tener al menos 40 caracteres.";
     }
+    if (target.description.trim().length > 220) {
+      return "La descripción no debe superar 220 caracteres.";
+    }
     if (!target.cover.trim()) return "Añade una portada.";
     if (!target.coverAlt.trim()) {
       return "La portada necesita un texto alternativo.";
     }
     if (!target.content.trim()) return "La nota está vacía.";
+    if (target.seoTitle.length < 10) {
+      return "El título SEO debe tener al menos 10 caracteres.";
+    }
+    if (target.seoTitle.length > SEO_TITLE_MAX) {
+      return `El título SEO no debe superar ${SEO_TITLE_MAX} caracteres.`;
+    }
+    if (target.seoDescription.length < 50) {
+      return "La descripción SEO debe tener al menos 50 caracteres. Escribe una propia en el campo SEO.";
+    }
+    if (target.seoDescription.length > SEO_DESCRIPTION_MAX) {
+      return `La descripción SEO no debe superar ${SEO_DESCRIPTION_MAX} caracteres.`;
+    }
     if (target.status === "scheduled" && !target.scheduledFor) {
       return "Elige una fecha y hora para programar la nota.";
     }
@@ -111,9 +140,10 @@ export function AdminEditor({
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean),
-      seoTitle: form.seoTitle.trim() || form.title.trim(),
+      seoTitle: form.seoTitle.trim() || clampSeo(form.title, SEO_TITLE_MAX),
       seoDescription:
-        form.seoDescription.trim() || form.description.trim(),
+        form.seoDescription.trim() ||
+        clampSeo(form.description, SEO_DESCRIPTION_MAX),
       date:
         mode === "publish"
           ? today
@@ -523,14 +553,15 @@ export function AdminEditor({
                     Título SEO
                   </label>
                   <span className="text-[0.6rem] text-muted-foreground">
-                    {form.seoTitle.length}/65
+                    {form.seoTitle.length}/{SEO_TITLE_MAX}
                   </span>
                 </div>
                 <Input
                   id="admin-seo-title"
                   value={form.seoTitle}
+                  maxLength={SEO_TITLE_MAX}
                   onChange={(event) => update("seoTitle", event.target.value)}
-                  placeholder="Se autocompleta con el título"
+                  placeholder="Se autocompleta con el título (recortado)"
                   className={cn(fieldClass, "mt-1.5")}
                 />
               </div>
@@ -540,17 +571,18 @@ export function AdminEditor({
                     Descripción SEO
                   </label>
                   <span className="text-[0.6rem] text-muted-foreground">
-                    {form.seoDescription.length}/160
+                    {form.seoDescription.length}/{SEO_DESCRIPTION_MAX}
                   </span>
                 </div>
                 <textarea
                   id="admin-seo-description"
                   rows={4}
                   value={form.seoDescription}
+                  maxLength={SEO_DESCRIPTION_MAX}
                   onChange={(event) =>
                     update("seoDescription", event.target.value)
                   }
-                  placeholder="Se autocompleta con la descripción"
+                  placeholder="Se autocompleta con la descripción (recortada)"
                   className={cn(textareaClass, "mt-1.5 text-xs")}
                 />
               </div>

@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createSupabaseServerClient } from "./server";
@@ -11,6 +12,11 @@ export type AdminSession = {
 };
 
 async function getSession() {
+  // Supabase lee `Date.now()` al cargar la sesión. Con Cache Components hay que
+  // declarar que esto ocurre en request time; si no, next falla al prerenderizar
+  // /admin ("Next.js encountered the unstable value Date.now()").
+  await io();
+
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },

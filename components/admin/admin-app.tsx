@@ -110,7 +110,14 @@ export function AdminApp({
     const isNew = !post.id;
 
     try {
-      const next = await saveSupabasePost(post);
+      const result = await saveSupabasePost(post);
+
+      if (!result.ok) {
+        showNotice(result.error);
+        return;
+      }
+
+      const next = result.data;
 
       setPosts((current) =>
         isNew
@@ -139,7 +146,14 @@ export function AdminApp({
 
   async function publishPost(post: AdminPost) {
     try {
-      const next = await publishSupabasePost(post.id);
+      const result = await publishSupabasePost(post.id);
+
+      if (!result.ok) {
+        showNotice(result.error);
+        return;
+      }
+
+      const next = result.data;
 
       setPosts((current) =>
         current.map((candidate) =>
@@ -158,7 +172,14 @@ export function AdminApp({
 
   async function unpublishPost(post: AdminPost) {
     try {
-      const next = await unpublishSupabasePost(post.id);
+      const result = await unpublishSupabasePost(post.id);
+
+      if (!result.ok) {
+        showNotice(result.error);
+        return;
+      }
+
+      const next = result.data;
 
       setPosts((current) =>
         current.map((candidate) =>
@@ -180,7 +201,14 @@ export function AdminApp({
 
     setImporting(true);
     try {
-      const { imported, posts: next } = await importMdxPosts();
+      const result = await importMdxPosts();
+
+      if (!result.ok) {
+        showNotice(result.error);
+        return;
+      }
+
+      const { imported, posts: next } = result.data;
       setPosts(next);
       setView("posts");
       showNotice(
@@ -205,7 +233,13 @@ export function AdminApp({
     }
 
     try {
-      await deleteSupabasePost(post.id);
+      const result = await deleteSupabasePost(post.id);
+
+      if (!result.ok) {
+        showNotice(result.error);
+        return;
+      }
+
       setPosts((current) =>
         current.filter((candidate) => candidate.id !== post.id),
       );

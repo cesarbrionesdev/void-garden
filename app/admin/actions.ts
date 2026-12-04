@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { ZodError } from "zod";
 
 import type { AdminPost } from "@/components/admin/types";
 import { getAllPosts, getPostBySlug } from "@/lib/posts";
@@ -10,6 +11,28 @@ import { mapPostRow, type PostRow } from "@/lib/supabase/mappers";
 import { getSupabaseAdminPosts } from "@/lib/supabase/posts";
 import { adminPostSchema } from "@/lib/supabase/schemas";
 
+// Los Server Actions en producción no reenvían el mensaje de un error lanzado:
+// el cliente solo ve "An error occurred in the Server Components render".
+// Por eso devolvemos un resultado y nunca lanzamos hacia el cliente.
+export type ActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string };
+
+function ok<T>(data: T): ActionResult<T> {
+  return { ok: true, data };
+}
+
+function actionError(error: unknown, fallback: string): ActionResult<never> {
+  if (error instanceof ZodError) {
+    return { ok: false, error: error.issues[0]?.message ?? fallback };
+  }
+
+  if (error instanceof Error && error.message) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: false, error: fallback };
+}
 
 async function triggerDeploy() {
   const hook = process.env.VERCEL_DEPLOY_HOOK_URL;
@@ -33,6 +56,18 @@ function revalidatePost(slug?: string) {
   }
 }
 
+// La revalidación y el Deploy Hook son secundarios: si fallan, la nota ya está
+// guardada y no queremos convertir eso en un error para el editor.
+async function refreshSite(slug?: string) {
+  try {
+    revalidatePost(slug);
+  } catch (error) {
+    console.error("No se pudo revalidar el sitio", error);
+  }
+
+  await triggerDeploy();
+}
+
 // El sync solo trae notas con `published_at <= now`. Anclamos la fecha al
 // inicio del día UTC (y no al mediodía) para que una nota publicada hoy se vea
 // de inmediato en el sitio, sin esperar a las 12:00 UTC.
@@ -54,173 +89,198 @@ function scheduledAt(value: string) {
   return parsed.toISOString();
 }
 
-export async function saveSupabasePost(input: AdminPost): Promise<AdminPost> {
-  const parsed = adminPostSchema.parse(input);
-  const { supabase, user } = await requireAdminAction();
+export async function saveSupabasePost(
+  input: AdminPost,
+): Promise<ActionResult<AdminPost>> {
+  try {
+    const parsed = adminPostSchema.parse(input);
+    const { supabase, user } = await requireAdminAction();
 
-  const scheduledFor =
-    parsed.status === "scheduled"
-      ? scheduledAt(parsed.scheduledFor ?? "")
-      : null;
+    const scheduledFor =
+      parsed.status === "scheduled"
+        ? scheduledAt(parsed.scheduledFor ?? "")
+        : null;
 
-  if (parsed.status === "scheduled" && !scheduledFor) {
-    throw new Error("Elige una fecha y hora para programar la nota.");
-  }
-
-  const row = {
-    slug: parsed.slug,
-    title: parsed.title,
-    description: parsed.description,
-    content_mdx: parsed.content,
-    cover_path: parsed.cover,
-    cover_alt: parsed.coverAlt,
-    author_id: user.id,
-    category: parsed.category,
-    tags: parsed.tags,
-    status: parsed.status,
-    featured: parsed.featured,
-    published_at:
-      parsed.status === "published"
-        ? publishedAtFromDate(parsed.date)
-        : null,
-    scheduled_for: scheduledFor,
-    seo_title: parsed.seoTitle,
-    seo_description: parsed.seoDescription,
-  };
-
-  const query = parsed.id
-    ? supabase.from("posts").update(row).eq("id", parsed.id)
-    : supabase.from("posts").insert({ ...row, id: randomUUID() });
-
-  const { data, error } = await query.select("*").single();
-
-  if (error) {
-    throw new Error(
-      error.code === "23505"
-        ? "Ya existe una nota con ese slug."
-        : `No se pudo guardar la nota: ${error.message}`,
-    );
-  }
-
-  revalidatePost(parsed.slug);
-  await triggerDeploy();
-  return mapPostRow(data as PostRow);
-}
-
-export async function publishSupabasePost(id: string): Promise<AdminPost> {
-  const { supabase } = await requireAdminAction();
-  const { data, error } = await supabase
-    .from("posts")
-    .update({
-      status: "published",
-      published_at: new Date().toISOString(),
-      scheduled_for: null,
-    })
-    .eq("id", id)
-    .select("*")
-    .single();
-
-  if (error) {
-    throw new Error(`No se pudo publicar la nota: ${error.message}`);
-  }
-
-  const post = mapPostRow(data as PostRow);
-  revalidatePost(post.slug);
-  await triggerDeploy();
-  return post;
-}
-
-export async function unpublishSupabasePost(id: string): Promise<AdminPost> {
-  const { supabase } = await requireAdminAction();
-  const { data, error } = await supabase
-    .from("posts")
-    .update({
-      status: "draft",
-      published_at: null,
-      scheduled_for: null,
-    })
-    .eq("id", id)
-    .select("*")
-    .single();
-
-  if (error) {
-    throw new Error(`No se pudo despublicar la nota: ${error.message}`);
-  }
-
-  const post = mapPostRow(data as PostRow);
-  revalidatePost(post.slug);
-  await triggerDeploy();
-  return post;
-}
-
-export async function deleteSupabasePost(id: string): Promise<void> {
-  const { supabase } = await requireAdminAction();
-  const { error } = await supabase.from("posts").delete().eq("id", id);
-
-  if (error) {
-    throw new Error(`No se pudo eliminar la nota: ${error.message}`);
-  }
-
-  revalidatePost();
-  await triggerDeploy();
-}
-
-export async function importMdxPosts(): Promise<{
-  imported: number;
-  posts: AdminPost[];
-}> {
-  const { supabase, user } = await requireAdminAction();
-
-  const rows = getAllPosts()
-    .filter((post) => !post.file.startsWith("supabase/"))
-    .flatMap((post) => {
-      const detail = getPostBySlug(post.slug);
-      if (!detail) return [];
-
-      const published = new Date(`${post.date}T12:00:00.000Z`);
-
-      return [
-        {
-          slug: post.slug,
-          title: post.title,
-          description: post.description,
-          content_mdx: detail.content,
-          cover_path: post.cover,
-          cover_alt: post.coverAlt,
-          author_id: user.id,
-          category: post.category.name,
-          tags: post.tags.map((tag) => tag.name),
-          status: "published" as const,
-          featured: post.featured,
-          published_at: Number.isNaN(published.getTime())
-            ? new Date().toISOString()
-            : published.toISOString(),
-          scheduled_for: null,
-          seo_title: post.seoTitle,
-          seo_description: post.seoDescription,
-        },
-      ];
-    });
-
-  let imported = 0;
-
-  if (rows.length > 0) {
-    const { data, error } = await supabase
-      .from("posts")
-      .upsert(rows, {
-        onConflict: "slug",
-        ignoreDuplicates: true,
-      })
-      .select("id");
-
-    if (error) {
-      throw new Error(`No se pudieron importar las notas: ${error.message}`);
+    if (parsed.status === "scheduled" && !scheduledFor) {
+      throw new Error("Elige una fecha y hora para programar la nota.");
     }
 
-    imported = data?.length ?? 0;
+    const row = {
+      slug: parsed.slug,
+      title: parsed.title,
+      description: parsed.description,
+      content_mdx: parsed.content,
+      cover_path: parsed.cover,
+      cover_alt: parsed.coverAlt,
+      author_id: user.id,
+      category: parsed.category,
+      tags: parsed.tags,
+      status: parsed.status,
+      featured: parsed.featured,
+      published_at:
+        parsed.status === "published"
+          ? publishedAtFromDate(parsed.date)
+          : null,
+      scheduled_for: scheduledFor,
+      seo_title: parsed.seoTitle,
+      seo_description: parsed.seoDescription,
+    };
+
+    const query = parsed.id
+      ? supabase.from("posts").update(row).eq("id", parsed.id)
+      : supabase.from("posts").insert({ ...row, id: randomUUID() });
+
+    const { data, error } = await query.select("*").single();
+
+    if (error) {
+      throw new Error(
+        error.code === "23505"
+          ? "Ya existe una nota con ese slug."
+          : `No se pudo guardar la nota: ${error.message}`,
+      );
+    }
+
+    const post = mapPostRow(data as PostRow);
+    await refreshSite(parsed.slug);
+    return ok(post);
+  } catch (error) {
+    return actionError(error, "No se pudo guardar la nota.");
   }
+}
 
-  const posts = await getSupabaseAdminPosts(supabase);
+export async function publishSupabasePost(
+  id: string,
+): Promise<ActionResult<AdminPost>> {
+  try {
+    const { supabase } = await requireAdminAction();
+    const { data, error } = await supabase
+      .from("posts")
+      .update({
+        status: "published",
+        published_at: new Date().toISOString(),
+        scheduled_for: null,
+      })
+      .eq("id", id)
+      .select("*")
+      .single();
 
-  return { imported, posts };
+    if (error) {
+      throw new Error(`No se pudo publicar la nota: ${error.message}`);
+    }
+
+    const post = mapPostRow(data as PostRow);
+    await refreshSite(post.slug);
+    return ok(post);
+  } catch (error) {
+    return actionError(error, "No se pudo publicar la nota.");
+  }
+}
+
+export async function unpublishSupabasePost(
+  id: string,
+): Promise<ActionResult<AdminPost>> {
+  try {
+    const { supabase } = await requireAdminAction();
+    const { data, error } = await supabase
+      .from("posts")
+      .update({
+        status: "draft",
+        published_at: null,
+        scheduled_for: null,
+      })
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (error) {
+      throw new Error(`No se pudo despublicar la nota: ${error.message}`);
+    }
+
+    const post = mapPostRow(data as PostRow);
+    await refreshSite(post.slug);
+    return ok(post);
+  } catch (error) {
+    return actionError(error, "No se pudo despublicar la nota.");
+  }
+}
+
+export async function deleteSupabasePost(
+  id: string,
+): Promise<ActionResult<null>> {
+  try {
+    const { supabase } = await requireAdminAction();
+    const { error } = await supabase.from("posts").delete().eq("id", id);
+
+    if (error) {
+      throw new Error(`No se pudo eliminar la nota: ${error.message}`);
+    }
+
+    await refreshSite();
+    return ok(null);
+  } catch (error) {
+    return actionError(error, "No se pudo eliminar la nota.");
+  }
+}
+
+export async function importMdxPosts(): Promise<
+  ActionResult<{ imported: number; posts: AdminPost[] }>
+> {
+  try {
+    const { supabase, user } = await requireAdminAction();
+
+    const rows = getAllPosts()
+      .filter((post) => !post.file.startsWith("supabase/"))
+      .flatMap((post) => {
+        const detail = getPostBySlug(post.slug);
+        if (!detail) return [];
+
+        const published = new Date(`${post.date}T12:00:00.000Z`);
+
+        return [
+          {
+            slug: post.slug,
+            title: post.title,
+            description: post.description,
+            content_mdx: detail.content,
+            cover_path: post.cover,
+            cover_alt: post.coverAlt,
+            author_id: user.id,
+            category: post.category.name,
+            tags: post.tags.map((tag) => tag.name),
+            status: "published" as const,
+            featured: post.featured,
+            published_at: Number.isNaN(published.getTime())
+              ? new Date().toISOString()
+              : published.toISOString(),
+            scheduled_for: null,
+            seo_title: post.seoTitle,
+            seo_description: post.seoDescription,
+          },
+        ];
+      });
+
+    let imported = 0;
+
+    if (rows.length > 0) {
+      const { data, error } = await supabase
+        .from("posts")
+        .upsert(rows, {
+          onConflict: "slug",
+          ignoreDuplicates: true,
+        })
+        .select("id");
+
+      if (error) {
+        throw new Error(`No se pudieron importar las notas: ${error.message}`);
+      }
+
+      imported = data?.length ?? 0;
+    }
+
+    const posts = await getSupabaseAdminPosts(supabase);
+
+    return ok({ imported, posts });
+  } catch (error) {
+    return actionError(error, "No se pudieron importar las notas.");
+  }
 }
