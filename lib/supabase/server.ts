@@ -10,7 +10,7 @@ import {
 export async function createSupabaseServerClient() {
   if (!isSupabaseConfigured()) {
     throw new Error(
-      "Supabase no está configurado. Añade NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY.",
+      "Supabase no está configurado. Añade NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (o NEXT_PUBLIC_SUPABASE_ANON_KEY).",
     );
   }
 

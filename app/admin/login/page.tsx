@@ -5,7 +5,6 @@ import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { AdminLoginForm } from "@/components/admin/admin-login-form";
 import { SignOutButton } from "@/components/admin/sign-out-button";
 import { Logo } from "@/components/layout/logo";
-import { Button } from "@/components/ui/button";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 export const metadata: Metadata = {
@@ -67,17 +66,12 @@ export default async function AdminLoginPage({
               </p>
               <pre className="mt-4 overflow-x-auto rounded-lg border border-border/70 bg-muted/40 p-3 font-mono text-[0.68rem] leading-relaxed">
                 {`NEXT_PUBLIC_SUPABASE_URL=...
-NEXT_PUBLIC_SUPABASE_ANON_KEY=...`}
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...`}
               </pre>
               <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-                Mientras tanto, el panel sigue funcionando en modo demo local.
+                El panel no tiene modo local: toda la administración requiere
+                Supabase Auth.
               </p>
-              <Button asChild variant="outline" className="mt-4">
-                <Link href="/admin">
-                  Abrir panel demo
-                  <ArrowLeft className="size-4 rotate-180" aria-hidden="true" />
-                </Link>
-              </Button>
             </div>
           )}
         </div>

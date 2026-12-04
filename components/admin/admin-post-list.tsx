@@ -155,9 +155,13 @@ export function AdminPostList({
 export function EmptyPosts({
   onCreate,
   filtered = false,
+  onImport,
+  importing = false,
 }: {
   onCreate: () => void;
   filtered?: boolean;
+  onImport?: () => void;
+  importing?: boolean;
 }) {
   return (
     <div className="rounded-2xl border border-dashed border-border/80 bg-card/30 px-6 py-16 text-center">
@@ -167,12 +171,24 @@ export function EmptyPosts({
       <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
         {filtered
           ? "Prueba con otra búsqueda o cambia el estado."
-          : "Crea la primera entrada del panel. Los cambios se guardan en este navegador mientras conectas Supabase."}
+          : "Crea la primera entrada del panel. Se guardará en Supabase y se sincronizará al reconstruir el sitio."}
       </p>
       {!filtered ? (
-        <Button type="button" onClick={onCreate} className="mt-5">
-          Crear la primera nota
-        </Button>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <Button type="button" onClick={onCreate}>
+            Crear la primera nota
+          </Button>
+          {onImport ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onImport}
+              disabled={importing}
+            >
+              {importing ? "Importando…" : "Importar notas MDX"}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

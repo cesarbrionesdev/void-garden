@@ -9,7 +9,9 @@ dotenv.config({ path: ".env.local", quiet: true });
 dotenv.config({ quiet: true });
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const anonKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 if (!url || !anonKey) {
   console.log(
@@ -41,7 +43,21 @@ const { data, error } = await supabase
 
 if (error) {
   console.error("[supabase] No se pudieron leer las notas:", error.message);
-  process.exit(1);
+
+  if (error.message.includes("permission denied for table profiles")) {
+    console.error(
+      "[supabase] Falta ejecutar supabase/migrations/0004_is_admin.sql en el SQL Editor de Supabase.",
+    );
+  }
+
+  if (process.env.SUPABASE_SYNC_STRICT === "1") {
+    process.exit(1);
+  }
+
+  console.log(
+    "[supabase] Se mantienen las notas MDX actuales. Define SUPABASE_SYNC_STRICT=1 para fallar el build.",
+  );
+  process.exit(0);
 }
 
 async function downloadCover(coverPath, slug) {

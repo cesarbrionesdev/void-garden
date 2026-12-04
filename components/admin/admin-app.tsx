@@ -10,11 +10,17 @@ import {
   FileText,
   LayoutDashboard,
   Plus,
-  RotateCcw,
   Search,
   Settings,
 } from "lucide-react";
 
+import {
+  deleteSupabasePost,
+  importMdxPosts,
+  publishSupabasePost,
+  saveSupabasePost,
+  unpublishSupabasePost,
+} from "@/app/admin/actions";
 import { AdminEditor } from "@/components/admin/admin-editor";
 import {
   AdminPostList,
@@ -22,7 +28,6 @@ import {
 } from "@/components/admin/admin-post-list";
 import { SignOutButton } from "@/components/admin/sign-out-button";
 import {
-  ADMIN_POSTS_KEY,
   createEmptyPost,
   type AdminPost,
   type AdminPostStatus,
@@ -33,12 +38,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { siteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
-import {
-  deleteSupabasePost,
-  publishSupabasePost,
-  saveSupabasePost,
-  unpublishSupabasePost,
-} from "@/app/admin/actions";
 
 type View = "overview" | "posts" | "scheduled" | "settings" | "editor";
 
@@ -56,61 +55,20 @@ const filters: Array<{ value: "all" | AdminPostStatus; label: string }> = [
   { value: "draft", label: "Borradores" },
 ];
 
-function getToday() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function makeId() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `post-${Date.now()}`;
-}
-
 export function AdminApp({
   initialPosts,
-  persistence = "local",
   userEmail,
 }: {
   initialPosts: AdminPost[];
-  persistence?: "local" | "supabase";
   userEmail?: string;
 }) {
   const [posts, setPosts] = useState<AdminPost[]>(initialPosts);
-  const [loaded, setLoaded] = useState(persistence !== "local");
   const [view, setView] = useState<View>("overview");
   const [editingPost, setEditingPost] = useState<AdminPost | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | AdminPostStatus>("all");
   const [notice, setNotice] = useState("");
-
-  useEffect(() => {
-    if (persistence !== "local") return;
-
-    const timeout = window.setTimeout(() => {
-      try {
-        const raw = window.localStorage.getItem(ADMIN_POSTS_KEY);
-        if (raw) {
-          const stored = JSON.parse(raw) as AdminPost[];
-          if (Array.isArray(stored)) setPosts(stored);
-        }
-      } catch {
-        // Si el almacenamiento falla, el panel funciona con los datos de build.
-      }
-      setLoaded(true);
-    }, 0);
-
-    return () => window.clearTimeout(timeout);
-  }, [persistence]);
-
-  useEffect(() => {
-    if (persistence !== "local" || !loaded) return;
-    try {
-      window.localStorage.setItem(ADMIN_POSTS_KEY, JSON.stringify(posts));
-    } catch {
-      // Sin persistencia local, los cambios duran mientras la pestaña esté abierta.
-    }
-  }, [posts, loaded, persistence]);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     if (!notice) return;
@@ -119,6 +77,7 @@ export function AdminApp({
   }, [notice]);
 
   const scheduled = posts.filter((post) => post.status === "scheduled");
+
   const filteredPosts = useMemo(() => {
     const normalized = query.trim().toLowerCase();
 
@@ -151,14 +110,7 @@ export function AdminApp({
     const isNew = !post.id;
 
     try {
-      const next: AdminPost =
-        persistence === "supabase"
-          ? await saveSupabasePost(post)
-          : {
-              ...post,
-              id: post.id || makeId(),
-              updatedAt: new Date().toISOString(),
-            };
+      const next = await saveSupabasePost(post);
 
       setPosts((current) =>
         isNew
@@ -187,16 +139,7 @@ export function AdminApp({
 
   async function publishPost(post: AdminPost) {
     try {
-      const next =
-        persistence === "supabase"
-          ? await publishSupabasePost(post.id)
-          : {
-              ...post,
-              status: "published" as const,
-              date: getToday(),
-              scheduledFor: "",
-              updatedAt: new Date().toISOString(),
-            };
+      const next = await publishSupabasePost(post.id);
 
       setPosts((current) =>
         current.map((candidate) =>
@@ -215,15 +158,7 @@ export function AdminApp({
 
   async function unpublishPost(post: AdminPost) {
     try {
-      const next =
-        persistence === "supabase"
-          ? await unpublishSupabasePost(post.id)
-          : {
-              ...post,
-              status: "draft" as const,
-              scheduledFor: "",
-              updatedAt: new Date().toISOString(),
-            };
+      const next = await unpublishSupabasePost(post.id);
 
       setPosts((current) =>
         current.map((candidate) =>
@@ -240,24 +175,37 @@ export function AdminApp({
     }
   }
 
+  async function importPosts() {
+    if (importing) return;
+
+    setImporting(true);
+    try {
+      const { imported, posts: next } = await importMdxPosts();
+      setPosts(next);
+      setView("posts");
+      showNotice(
+        imported > 0
+          ? `${imported} nota(s) importada(s) desde MDX.`
+          : "No había notas nuevas que importar.",
+      );
+    } catch (error) {
+      showNotice(
+        error instanceof Error
+          ? error.message
+          : "No se pudieron importar las notas.",
+      );
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function deletePost(post: AdminPost) {
-    if (
-      !window.confirm(
-        `¿Eliminar «${post.title}»? ${
-          persistence === "supabase"
-            ? "Se borrará de Supabase."
-            : "Esta acción solo afecta a los datos mock de este navegador."
-        }`,
-      )
-    ) {
+    if (!window.confirm(`¿Eliminar «${post.title}»? Se borrará de Supabase.`)) {
       return;
     }
 
     try {
-      if (persistence === "supabase") {
-        await deleteSupabasePost(post.id);
-      }
-
+      await deleteSupabasePost(post.id);
       setPosts((current) =>
         current.filter((candidate) => candidate.id !== post.id),
       );
@@ -271,31 +219,13 @@ export function AdminApp({
     }
   }
 
-  function resetDemo() {
-    if (
-      !window.confirm(
-        "Se borrarán los cambios locales y volverán las notas del build. ¿Continuar?",
-      )
-    ) {
-      return;
-    }
-
-    try {
-      window.localStorage.removeItem(ADMIN_POSTS_KEY);
-    } catch {
-      // Nada que limpiar.
-    }
-    setPosts(initialPosts);
-    setView("overview");
-    showNotice("Datos demo restablecidos.");
-  }
-
   const navItems: Array<{
     id: Exclude<View, "editor">;
     label: string;
     icon: typeof LayoutDashboard;
     count?: number;
-  }> = [    { id: "overview", label: "Resumen", icon: LayoutDashboard },
+  }> = [
+    { id: "overview", label: "Resumen", icon: LayoutDashboard },
     { id: "posts", label: "Entradas", icon: FileText, count: posts.length },
     {
       id: "scheduled",
@@ -350,7 +280,11 @@ export function AdminApp({
             );
           })}
 
-          <Button type="button" onClick={openNew} className="mt-4 w-full justify-start">
+          <Button
+            type="button"
+            onClick={openNew}
+            className="mt-4 w-full justify-start"
+          >
             <Plus className="size-4" aria-hidden="true" />
             Nueva entrada
           </Button>
@@ -364,18 +298,12 @@ export function AdminApp({
             Ver el sitio
             <ExternalLink className="size-3.5" aria-hidden="true" />
           </Link>
-          {persistence === "supabase" ? (
-            <div className="mt-3">
-              <p className="truncate text-[0.6rem] text-muted-foreground">
-                {userEmail ?? "Sesión de Supabase"}
-              </p>
-              <SignOutButton className="mt-1 h-auto px-0 text-[0.65rem] text-muted-foreground" />
-            </div>
-          ) : (
-            <p className="mt-3 text-[0.6rem] leading-relaxed text-muted-foreground">
-              Modo demo · cambios solo en este navegador
+          <div className="mt-3">
+            <p className="truncate text-[0.6rem] text-muted-foreground">
+              {userEmail ?? "Sesión de Supabase"}
             </p>
-          )}
+            <SignOutButton className="mt-1 h-auto px-0 text-[0.65rem] text-muted-foreground" />
+          </div>
         </div>
       </aside>
 
@@ -427,11 +355,13 @@ export function AdminApp({
         </header>
 
         {view === "editor" && editingPost ? (
-          <main id="admin-content" className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          <main
+            id="admin-content"
+            className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8"
+          >
             <AdminEditor
               key={editingPost.id || "new"}
               post={editingPost}
-              persistence={persistence}
               onSave={savePost}
               onCancel={() => {
                 setEditingPost(null);
@@ -455,22 +385,13 @@ export function AdminApp({
                         ? "Crea, activa, programa y exporta tus notas."
                         : view === "scheduled"
                           ? "Notas que esperan su momento para publicarse."
-                          : persistence === "supabase"
-                            ? "Conexión con Supabase y estado del panel."
-                            : "Configuración del modo demo y siguiente paso."}
+                          : "Conexión con Supabase y estado del panel."}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.62rem]",
-                      persistence === "supabase"
-                        ? "border-brand/25 bg-brand/10 text-brand"
-                        : "border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-300",
-                    )}
-                  >
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/25 bg-brand/10 px-2.5 py-1 text-[0.62rem] text-brand">
                     <span className="size-1.5 rounded-full bg-current" />
-                    {persistence === "supabase" ? "Supabase" : "Modo demo"}
+                    Supabase
                   </span>
                   <Button type="button" onClick={openNew} size="sm">
                     <Plus className="size-3.5" aria-hidden="true" />
@@ -480,18 +401,22 @@ export function AdminApp({
               </div>
             </header>
 
-            <main id="admin-content" className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+            <main
+              id="admin-content"
+              className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8"
+            >
               {view === "overview" ? (
                 <OverviewView
                   posts={posts}
                   scheduledCount={scheduled.length}
-                  persistence={persistence}
                   onNew={openNew}
                   onEdit={openEdit}
                   onPublish={publishPost}
                   onUnpublish={unpublishPost}
                   onDelete={deletePost}
                   onOpenPosts={() => navigate("posts")}
+                  onImport={importPosts}
+                  importing={importing}
                 />
               ) : null}
 
@@ -541,7 +466,12 @@ export function AdminApp({
                         onDelete={deletePost}
                       />
                     ) : (
-                      <EmptyPosts onCreate={openNew} filtered={posts.length > 0} />
+                      <EmptyPosts
+                        onCreate={openNew}
+                        filtered={posts.length > 0}
+                        onImport={importPosts}
+                        importing={importing}
+                      />
                     )}
                   </div>
                 </div>
@@ -577,9 +507,9 @@ export function AdminApp({
 
               {view === "settings" ? (
                 <SettingsView
-                  persistence={persistence}
                   userEmail={userEmail}
-                  onReset={resetDemo}
+                  onImport={importPosts}
+                  importing={importing}
                 />
               ) : null}
             </main>
@@ -602,25 +532,26 @@ export function AdminApp({
 function OverviewView({
   posts,
   scheduledCount,
-  persistence,
   onNew,
   onEdit,
   onPublish,
   onUnpublish,
   onDelete,
   onOpenPosts,
+  onImport,
+  importing,
 }: {
   posts: AdminPost[];
   scheduledCount: number;
-  persistence: "local" | "supabase";
   onNew: () => void;
   onEdit: (post: AdminPost) => void;
   onPublish: (post: AdminPost) => void;
   onUnpublish: (post: AdminPost) => void;
   onDelete: (post: AdminPost) => void;
   onOpenPosts: () => void;
+  onImport: () => void;
+  importing: boolean;
 }) {
-  const isSupabase = persistence === "supabase";
   const published = posts.filter((post) => post.status === "published").length;
   const drafts = posts.filter((post) => post.status === "draft").length;
   const recent = [...posts]
@@ -681,50 +612,39 @@ function OverviewView({
                 onDelete={onDelete}
               />
             ) : (
-              <EmptyPosts onCreate={onNew} />
+              <EmptyPosts
+                onCreate={onNew}
+                onImport={onImport}
+                importing={importing}
+              />
             )}
           </div>
         </section>
 
         <aside className="space-y-4">
           <div className="rounded-2xl border border-brand/20 bg-brand/5 p-5">
-            <p className="eyebrow text-brand">
-              {isSupabase ? "Backend" : "Siguiente paso"}
-            </p>
+            <p className="eyebrow text-brand">Backend</p>
             <h2 className="mt-2 font-serif text-2xl font-medium">
-              {isSupabase ? "Supabase conectado" : "Conectar Supabase"}
+              Supabase conectado
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {isSupabase
-                ? "Las notas, los estados y las portadas se guardan en Supabase. El sitio público sigue leyendo MDX hasta que conectes la lectura pública."
-                : "Este panel guarda todo en tu navegador. El siguiente paso es mover las notas, el estado y las portadas a Supabase."}
+              Las notas, los estados y las portadas se guardan en Supabase. El
+              sitio público se reconstruye con las notas publicadas.
             </p>
             <p className="mt-4 font-mono text-[0.62rem] text-muted-foreground">
-              {isSupabase
-                ? "Auth + Postgres + Storage"
-                : "docs/supabase-backend.md"}
+              Auth + Postgres + Storage
             </p>
           </div>
 
           <div className="rounded-2xl border border-border/70 bg-card/50 p-5">
             <p className="flex items-center gap-2 text-sm font-medium">
               <Database className="size-4 text-brand" aria-hidden="true" />
-              {isSupabase ? "Backend online" : "Modo demo"}
+              Backend online
             </p>
             <ul className="mt-3 space-y-2 text-xs leading-relaxed text-muted-foreground">
-              {isSupabase ? (
-                <>
-                  <li>· Datos en Postgres con RLS.</li>
-                  <li>· Portadas en Supabase Storage.</li>
-                  <li>· Sitio público aún en MDX.</li>
-                </>
-              ) : (
-                <>
-                  <li>· Los cambios viven en localStorage.</li>
-                  <li>· El sitio público sigue leyendo MDX.</li>
-                  <li>· Exporta cualquier nota a .mdx desde el editor.</li>
-                </>
-              )}
+              <li>· Datos en Postgres con RLS.</li>
+              <li>· Portadas en Supabase Storage.</li>
+              <li>· Publicación programada con pg_cron.</li>
             </ul>
           </div>
 
@@ -750,95 +670,72 @@ function OverviewView({
 }
 
 function SettingsView({
-  persistence,
   userEmail,
-  onReset,
+  onImport,
+  importing,
 }: {
-  persistence: "local" | "supabase";
   userEmail?: string;
-  onReset: () => void;
+  onImport: () => void;
+  importing: boolean;
 }) {
-  const isSupabase = persistence === "supabase";
-
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="rounded-2xl border border-border/70 bg-card/50 p-6">
-        <p className="eyebrow">
-          {isSupabase ? "Backend conectado" : "Backend pendiente"}
-        </p>
+        <p className="eyebrow">Backend conectado</p>
         <h2 className="mt-2 font-serif text-3xl font-medium tracking-[-0.03em]">
-          {isSupabase ? "Supabase está conectado" : "Esto es un mock local"}
+          Supabase está conectado
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          {isSupabase
-            ? "Auth, Postgres y Storage están activos. El panel ya trabaja contra Supabase. El sitio público todavía lee MDX: para publicar en la web, exporta el .mdx o conecta la lectura pública a tu base de datos."
-            : "Crear, activar, programar y exportar funciona en este navegador. No hay autenticación ni persistencia en servidor todavía. El documento de integración incluye el esquema de Supabase, RLS, Storage y el flujo de publicación."}
+          Auth, Postgres y Storage están activos. El panel trabaja directamente
+          contra la base de datos. El sitio público se genera desde las notas
+          publicadas sincronizadas en el build.
         </p>
         <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
           <div className="rounded-lg border border-border/70 p-4">
             <p className="text-xs text-muted-foreground">Persistencia</p>
-            <p className="mt-1 font-medium">
-              {isSupabase ? "Supabase Postgres" : "localStorage"}
-            </p>
-            <p className="mt-1 font-mono text-[0.62rem] text-muted-foreground">
-              {isSupabase
-                ? userEmail ?? "Sesión autenticada"
-                : ADMIN_POSTS_KEY}
+            <p className="mt-1 font-medium">Supabase Postgres</p>
+            <p className="mt-1 truncate font-mono text-[0.62rem] text-muted-foreground">
+              {userEmail ?? "Sesión autenticada"}
             </p>
           </div>
           <div className="rounded-lg border border-border/70 p-4">
             <p className="text-xs text-muted-foreground">Sitio público</p>
-            <p className="mt-1 font-medium">MDX en content/posts</p>
+            <p className="mt-1 font-medium">MDX sincronizado</p>
             <p className="mt-1 text-[0.62rem] text-muted-foreground">
-              {isSupabase
-                ? "Pendiente de migrar la lectura pública."
-                : "Los cambios del panel no lo modifican."}
+              Se actualiza al reconstruir el sitio.
             </p>
           </div>
         </div>
         <div className="mt-6 flex flex-wrap gap-2">
-          {isSupabase ? (
-            <>
-              <SignOutButton className="border border-border/70 px-3" />
-              <Button asChild variant="ghost">
-                <Link href="/">Volver al sitio</Link>
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button type="button" variant="outline" onClick={onReset}>
-                <RotateCcw className="size-4" aria-hidden="true" />
-                Restablecer datos demo
-              </Button>
-              <Button asChild variant="ghost">
-                <Link href="/">Volver al sitio</Link>
-              </Button>
-            </>
-          )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onImport}
+            disabled={importing}
+          >
+            {importing ? "Importando…" : "Importar notas MDX"}
+          </Button>
+          <SignOutButton className="border border-border/70 px-3" />
+          <Button asChild variant="ghost">
+            <Link href="/">Volver al sitio</Link>
+          </Button>
         </div>
+        <p className="mt-3 text-[0.65rem] leading-relaxed text-muted-foreground">
+          Importa a Supabase las notas manuales de <code>content/posts</code>.
+          No sobrescribe notas que ya existan con el mismo slug.
+        </p>
       </div>
 
       <div className="rounded-2xl border border-border/70 p-6">
-        <h3 className="font-serif text-xl font-medium">
-          {isSupabase ? "Siguiente paso" : "Checklist de conexión"}
-        </h3>
+        <h3 className="font-serif text-xl font-medium">Siguiente paso</h3>
         <ol className="mt-4 space-y-2 text-sm leading-relaxed text-muted-foreground">
-          {isSupabase ? (
-            <>
-              <li>1. Definir si el sitio público leerá Supabase o MDX.</li>
-              <li>2. Configurar Deploy Hook o revalidación al publicar.</li>
-              <li>3. Probar el cron de notas programadas.</li>
-              <li>4. Revisar RLS con una cuenta no administradora.</li>
-            </>
-          ) : (
-            <>
-              <li>1. Crear proyecto y tablas en Supabase.</li>
-              <li>2. Configurar Auth y roles de administrador.</li>
-              <li>3. Crear bucket de portadas y políticas de Storage.</li>
-              <li>4. Añadir las variables de entorno.</li>
-              <li>5. Definir la estrategia de publicación programada.</li>
-            </>
-          )}
+          <li>1. Configurar el Deploy Hook para reconstruir al publicar.</li>
+          <li>2. Probar el cron de notas programadas.</li>
+          <li>3. Revisar RLS con una cuenta no administradora.</li>
+          <li>
+            4. En local, ejecutar <code>npm run sync:supabase</code> para ver
+            las notas publicadas.
+          </li>
         </ol>
       </div>
     </div>

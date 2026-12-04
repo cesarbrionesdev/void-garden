@@ -4,8 +4,10 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 
 import type { AdminPost } from "@/components/admin/types";
+import { getAllPosts, getPostBySlug } from "@/lib/posts";
 import { requireAdminAction } from "@/lib/supabase/auth";
 import { mapPostRow, type PostRow } from "@/lib/supabase/mappers";
+import { getSupabaseAdminPosts } from "@/lib/supabase/posts";
 import { adminPostSchema } from "@/lib/supabase/schemas";
 
 
@@ -158,4 +160,64 @@ export async function deleteSupabasePost(id: string): Promise<void> {
 
   revalidatePost();
   await triggerDeploy();
+}
+
+export async function importMdxPosts(): Promise<{
+  imported: number;
+  posts: AdminPost[];
+}> {
+  const { supabase, user } = await requireAdminAction();
+
+  const rows = getAllPosts()
+    .filter((post) => !post.file.startsWith("supabase/"))
+    .flatMap((post) => {
+      const detail = getPostBySlug(post.slug);
+      if (!detail) return [];
+
+      const published = new Date(`${post.date}T12:00:00.000Z`);
+
+      return [
+        {
+          slug: post.slug,
+          title: post.title,
+          description: post.description,
+          content_mdx: detail.content,
+          cover_path: post.cover,
+          cover_alt: post.coverAlt,
+          author_id: user.id,
+          category: post.category.name,
+          tags: post.tags.map((tag) => tag.name),
+          status: "published" as const,
+          featured: post.featured,
+          published_at: Number.isNaN(published.getTime())
+            ? new Date().toISOString()
+            : published.toISOString(),
+          scheduled_for: null,
+          seo_title: post.seoTitle,
+          seo_description: post.seoDescription,
+        },
+      ];
+    });
+
+  let imported = 0;
+
+  if (rows.length > 0) {
+    const { data, error } = await supabase
+      .from("posts")
+      .upsert(rows, {
+        onConflict: "slug",
+        ignoreDuplicates: true,
+      })
+      .select("id");
+
+    if (error) {
+      throw new Error(`No se pudieron importar las notas: ${error.message}`);
+    }
+
+    imported = data?.length ?? 0;
+  }
+
+  const posts = await getSupabaseAdminPosts(supabase);
+
+  return { imported, posts };
 }

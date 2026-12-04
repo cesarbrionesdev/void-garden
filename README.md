@@ -1,6 +1,6 @@
 # Void Garden — cuaderno personal estático
 
-Un cuaderno personal construido con **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS 4**, **shadcn/ui** y **MDX**. El contenido vive en archivos locales dentro de `content/posts`. Supabase es opcional: sin credenciales el panel `/admin` funciona en modo demo; con credenciales activa Auth, Postgres y Storage. El único endpoint HTTP es el chat de Glitch, que habla con DeepSeek.
+Un cuaderno personal construido con **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS 4**, **shadcn/ui** y **MDX**. El contenido se administra en **Supabase** (Auth, Postgres y Storage) y se sincroniza a archivos MDX en el build. El único endpoint HTTP es el chat de Glitch, que habla con DeepSeek.
 
 **Void Garden** es el cuaderno personal de **Cesar Briones**, con una identidad editorial de naturaleza y oscuridad: negro bosque, musgo, hueso y un acento de lima bioluminiscente. El modo oscuro es el punto de partida; el claro funciona como una página de herbario. El cuaderno habla de series, libros, cine, videojuegos, fotografía, música y diario.
 
@@ -47,7 +47,7 @@ Las páginas de contenido se generan en build y el sitio está pensado para desp
 - Sección Sobre mí en la home y página de Contacto con formulario `mailto:`.
 - Chat flotante con Glitch, el gato voxel, conectado a DeepSeek.
 - Aviso de consentimiento de cookies/almacenamiento local y página de política.
-- Panel `/admin` para crear, editar, activar, programar, eliminar y exportar notas, con Supabase Auth/Postgres/Storage o modo demo local.
+- Panel `/admin` con Supabase Auth, Postgres y Storage para crear, editar, activar, programar, eliminar y exportar notas.
 - Modo oscuro por defecto, con claro y sistema.
 - Diseño editorial responsive con animaciones sutiles.
 - Metadatos dinámicos, Open Graph, Twitter Cards, canonical, sitemap, robots, manifest y datos estructurados Schema.org.
@@ -73,7 +73,7 @@ La primera nota incluida es el regreso a *Hey Arnold!*; las siguientes se irán 
 - **DeepSeek** mediante una API route para el chat de Glitch.
 - **Supabase** para Auth, Postgres y Storage del panel editorial.
 
-No hay base de datos, CMS ni autenticación todavía. El panel `/admin` guarda los cambios en `localStorage` y el chat es la única integración externa.
+La administración usa Supabase. El contenido público se genera desde las notas publicadas sincronizadas en el build, y el chat es la otra integración externa.
 
 ---
 
@@ -151,34 +151,22 @@ Configura `DEEPSEEK_API_KEY` en `.env.local` para desarrollo y en Vercel para pr
 
 ## Panel de administración
 
-La ruta **`/admin`** tiene dos modos:
-
-### Modo Supabase (producción)
-
-Con `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` configuradas:
+La ruta **`/admin`** trabaja directamente contra Supabase:
 
 - `/admin` está protegido por Supabase Auth y el rol `admin`.
 - El login está en `/admin/login`.
-- Las notas, estados, programaciones y SEO viven en Postgres.
+- Las notas, estados, programaciones y SEO viven en Postgres con RLS.
 - Las portadas se suben al bucket `covers` de Supabase Storage.
-- Crear, editar, publicar, despublicar, programar y eliminar funcionan contra Supabase.
+- Crear, editar, publicar, despublicar, programar y eliminar ejecutan Server Actions reales.
 - Si defines `VERCEL_DEPLOY_HOOK_URL`, guardar/publicar dispara un build.
 - El `prebuild` sincroniza las notas publicadas a `content/posts/supabase` y descarga sus portadas; así el sitio público sigue siendo estático.
 - La programación real se resuelve con `supabase/migrations/0002_schedule.sql`: pg_cron publica y pg_net dispara el Deploy Hook.
 - Para ver en local las notas de Supabase: `npm run sync:supabase` y vuelve a arrancar el sitio.
+- Si vienes del contenido MDX, usa **Importar notas MDX** en el panel para pasarlas a Supabase sin duplicarlas.
 
-### Modo demo (sin credenciales)
+> **Importante:** el panel no tiene modo local ni datos de ejemplo. Sin las variables de Supabase muestra un aviso de configuración y no permite administrar contenido. La ruta tiene `noindex` y el proxy protege `/admin`.
 
-Si faltan las variables de Supabase, `/admin` usa el mock local:
-
-- Datos en `localStorage` con la clave `void-garden-admin-posts-v1`.
-- Login no disponible; muestra instrucciones de configuración.
-- Exportación de cualquier nota a `.mdx`.
-- Botón para restablecer los datos demo.
-
-> **Importante:** sin variables de Supabase, el panel demo no tiene autenticación. No lo expongas como administración real. Con Supabase configurado, el proxy protege `/admin` y la ruta tiene `noindex`.
-
-El SQL inicial está en `supabase/migrations/0001_init.sql`, la programación en `0002_schedule.sql` y la guía completa en **[`docs/supabase-backend.md`](docs/supabase-backend.md)**.
+El SQL inicial está en `supabase/migrations/0001_init.sql`, la programación en `0002_schedule.sql`, los permisos de la Data API en `0003_grants.sql`, la comprobación de rol en `0004_is_admin.sql` y la guía completa en **[`docs/supabase-backend.md`](docs/supabase-backend.md)**.
 
 La estructura separa el sitio público en `app/(site)` y el panel en `app/admin`, para que el admin no cargue el header, el chat de Glitch ni el aviso de cookies.
 
@@ -467,7 +455,7 @@ app/
     not-found.tsx
   admin/
     layout.tsx               Shell oscuro y noindex del panel
-    page.tsx                 Dashboard y conmutador Supabase/mock
+    page.tsx                 Dashboard conectado a Supabase
     login/page.tsx           Login de Supabase Auth
     actions.ts               Server Actions de CRUD
   api/chat/route.ts          Endpoint del chat de Glitch
@@ -526,6 +514,8 @@ scripts/
 supabase/
   migrations/0001_init.sql   Tablas, RLS, Auth y Storage
   migrations/0002_schedule.sql  Publicación programada con pg_cron
+  migrations/0003_grants.sql Permisos de la Data API (GRANT)
+  migrations/0004_is_admin.sql  Comprobación de rol sin acceso anon
 ```
 
 ---
@@ -564,13 +554,13 @@ El componente `<JsonLd>` escapa `<` para evitar romper el HTML. Los datos estruc
    - Build Command: `npm run build`
    - Output: automático
 4. Añade `NEXT_PUBLIC_SITE_URL` con tu dominio final.
-5. Añade `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`. `SUPABASE_SERVICE_ROLE_KEY` es opcional y no lo usa la implementación actual.
+5. Añade `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (o `NEXT_PUBLIC_SUPABASE_ANON_KEY`). `SUPABASE_SERVICE_ROLE_KEY` es opcional y no lo usa la implementación actual.
 6. Añade `DEEPSEEK_API_KEY` para el chat y, opcionalmente, `VERCEL_DEPLOY_HOOK_URL`.
-7. Ejecuta las migraciones de `supabase/migrations/0001_init.sql` y `0002_schedule.sql`.
+7. Ejecuta las migraciones de `supabase/migrations/0001_init.sql`, `0002_schedule.sql`, `0003_grants.sql` y `0004_is_admin.sql`.
 8. Crea tu usuario en Supabase Auth y asígnale el rol `admin` (ver guía).
 9. Despliega.
 
-Sin variables de Supabase, el panel sigue en modo demo local. Con ellas, Auth, Postgres y Storage quedan activos.
+El panel requiere las variables de Supabase: Auth, Postgres y Storage quedan activos.
 
 ### Nota sobre “estático”
 
@@ -687,7 +677,7 @@ Este proyecto no incluye, por decisión de alcance:
 - CMS externo.
 - Búsqueda del lado del servidor.
 
-El contacto se resuelve con `mailto:`. La búsqueda se resuelve en el cliente. La administración puede usar Supabase o el modo demo local; el contenido público se sincroniza a MDX en build. El chat es la excepción deliberada: necesita una API route y una clave de DeepSeek.
+El contacto se resuelve con `mailto:`. La búsqueda se resuelve en el cliente. La administración usa Supabase y el contenido público se sincroniza a MDX en build. El chat es la excepción deliberada: necesita una API route y una clave de DeepSeek.
 
 ---
 

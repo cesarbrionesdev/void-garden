@@ -1,8 +1,8 @@
 # Backend con Supabase — plan de implementación
 
-> Estado actual: **implementado**. Con `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `/admin` usa Supabase Auth, el rol `admin`, Postgres con RLS y Storage para portadas. Sin credenciales, el panel cae en un modo demo con `localStorage`. El sitio público sigue leyendo MDX: el `prebuild` sincroniza las notas publicadas de Supabase a `content/posts/supabase` y descarga sus portadas.
+> Estado actual: **implementado**. Con `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (o la anon key clásica), `/admin` usa Supabase Auth, el rol `admin`, Postgres con RLS y Storage para portadas. Sin credenciales, el panel muestra un aviso de configuración y no permite administrar contenido. El sitio público sigue leyendo MDX: el `prebuild` sincroniza las notas publicadas de Supabase a `content/posts/supabase` y descarga sus portadas.
 >
-> Archivos de la implementación: `proxy.ts`, `lib/supabase/*`, `app/admin/login/page.tsx`, `app/admin/actions.ts`, `supabase/migrations/0001_init.sql`, `0002_schedule.sql` y `scripts/sync-supabase.mjs`.
+> Archivos de la implementación: `proxy.ts`, `lib/supabase/*`, `app/admin/login/page.tsx`, `app/admin/actions.ts`, `supabase/migrations/0001_init.sql`, `0002_schedule.sql`, `0003_grants.sql`, `0004_is_admin.sql` y `scripts/sync-supabase.mjs`.
 
 ---
 
@@ -118,6 +118,9 @@ after insert on auth.users
 for each row execute function public.handle_new_user();
 ```
 
+La comprobación de rol usa `public.is_admin()`, una función `SECURITY DEFINER`
+que evita que `anon` necesite leer `profiles` para evaluar las políticas.
+
 El primer administrador se marca a mano:
 
 ```sql
@@ -130,7 +133,7 @@ En Next.js, protege `/admin` desde `proxy.ts` (Next 16):
 
 - Sin sesión → `/admin/login`.
 - Con sesión pero sin rol `admin` → `/admin/login?error=forbidden`.
-- El panel nunca debe ser público. Sin credenciales de Supabase, el modo demo no tiene auth: no lo expongas como panel real.
+- El panel nunca debe ser público. Sin credenciales de Supabase no hay modo local ni datos de ejemplo.
 
 ---
 
@@ -259,7 +262,7 @@ Variables:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...
 ```
 
@@ -273,14 +276,14 @@ SUPABASE_SERVICE_ROLE_KEY=...
 
 ### Cómo está implementado
 
-El panel conserva la UI de `components/admin/admin-app.tsx` y conmuta según `persistence`:
+El panel de `components/admin/admin-app.tsx` trabaja siempre contra Supabase:
 
-1. Con Supabase configurado, `app/admin/page.tsx` carga las notas del servidor.
+1. `app/admin/page.tsx` valida la sesión y carga las notas del servidor.
 2. `savePost`, `publishPost`, `unpublishPost` y `deletePost` llaman a Server Actions de `app/admin/actions.ts`.
 3. La portada se sube a Storage desde el editor y se guarda la URL pública.
 4. Zod valida en servidor antes de escribir.
 5. Las acciones llaman a `revalidatePath` y al Deploy Hook si está configurado.
-6. Sin credenciales, el panel sigue en modo demo con `localStorage` y exportación MDX.
+6. Sin credenciales, el panel solo muestra instrucciones de configuración.
 
 Ejemplo de Server Action:
 
@@ -343,7 +346,8 @@ Después adapta `lib/posts.ts` o crea un adaptador que devuelva la misma forma `
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+# NEXT_PUBLIC_SUPABASE_ANON_KEY=   # alternativa clásica
 SUPABASE_SERVICE_ROLE_KEY=
 DEEPSEEK_API_KEY=
 DEEPSEEK_MODEL=deepseek-chat
@@ -368,21 +372,23 @@ Checklist:
 1. Crear el proyecto en Supabase.
 2. Ejecutar `supabase/migrations/0001_init.sql` en el SQL Editor.
 3. Ejecutar `supabase/migrations/0002_schedule.sql` si quieres publicación programada.
-4. Activar Auth por email y crear tu usuario en **Authentication → Users**.
-5. Convertirlo en admin:
+4. Ejecutar `supabase/migrations/0003_grants.sql` y `0004_is_admin.sql`.
+5. Activar Auth por email y crear tu usuario en **Authentication → Users**.
+6. Convertirlo en admin:
    ```sql
    update public.profiles set role = 'admin'
    where id = 'UUID_DEL_USUARIO';
    ```
-6. Añadir en `.env.local`:
+7. Añadir en `.env.local`:
    ```bash
    NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
-7. Reiniciar `npm run dev` y entrar en `/admin/login`.
-8. Opcionales: `VERCEL_DEPLOY_HOOK_URL` para rebuild al publicar y `SUPABASE_AUTHOR_NAME`.
-9. Probar RLS con un usuario no admin y con un visitante anónimo.
-10. Desplegar con las variables en Vercel.
+8. Reiniciar `npm run dev` y entrar en `/admin/login`.
+9. Opcionales: `VERCEL_DEPLOY_HOOK_URL` para rebuild al publicar y `SUPABASE_AUTHOR_NAME`.
+10. En el panel, usar **Importar notas MDX** para migrar el contenido existente.
+11. Probar RLS con un usuario no admin y con un visitante anónimo.
+12. Desplegar con las variables en Vercel.
 
 ### Cómo llega el contenido a la web pública
 
@@ -393,6 +399,7 @@ Checklist:
 - Esas rutas generadas están en `.gitignore`.
 - Si publicas y usas Deploy Hook, Vercel reconstruye y el contenido aparece.
 - Sin credenciales, el `prebuild` no toca nada y el sitio sigue con el MDX manual.
+- Si Supabase falla, el build conserva el MDX existente y avisa. Con `SUPABASE_SYNC_STRICT=1` el build falla en su lugar.
 
 ---
 

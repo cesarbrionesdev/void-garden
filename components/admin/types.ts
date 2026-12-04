@@ -20,8 +20,6 @@ export type AdminPost = {
   updatedAt: string;
 };
 
-export const ADMIN_POSTS_KEY = "void-garden-admin-posts-v1";
-
 export const ADMIN_CATEGORIES = [
   "Series",
   "Libros",

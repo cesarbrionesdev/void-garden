@@ -30,12 +30,10 @@ type SaveMode = "save" | "publish" | "schedule";
 
 export function AdminEditor({
   post,
-  persistence,
   onSave,
   onCancel,
 }: {
   post: AdminPost;
-  persistence: "local" | "supabase";
   onSave: (post: AdminPost) => void | Promise<void>;
   onCancel: () => void;
 }) {
@@ -413,8 +411,6 @@ export function AdminEditor({
                   setPreviewUrl(URL.createObjectURL(file));
                   setCoverError("");
 
-                  if (persistence === "local") return;
-
                   setUploadingCover(true);
                   try {
                     const supabase = getSupabaseBrowserClient();
@@ -461,11 +457,9 @@ export function AdminEditor({
               />
             </label>
             <p className="mt-2 text-[0.6rem] leading-relaxed text-muted-foreground">
-              {persistence === "supabase"
-                ? uploadingCover
-                  ? "Subiendo la portada a Supabase Storage…"
-                  : "La imagen se sube al bucket covers de Supabase."
-                : "En este mock solo se previsualiza. La subida real irá a Supabase Storage."}
+              {uploadingCover
+                ? "Subiendo la portada a Supabase Storage…"
+                : "La imagen se sube al bucket covers de Supabase."}
             </p>
             {coverError ? (
               <p className="mt-2 text-[0.65rem] text-destructive" role="alert">
@@ -567,9 +561,8 @@ export function AdminEditor({
 
       <div className="mt-7 flex flex-col gap-3 border-t border-border/70 pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-muted-foreground">
-          {persistence === "supabase"
-            ? "Los cambios se guardan en Supabase. El sitio público sigue leyendo MDX hasta que conectes la lectura pública."
-            : "Los cambios se guardan en este navegador. El sitio público seguirá leyendo `content/posts` hasta conectar Supabase."}
+          Los cambios se guardan en Supabase. El sitio público se reconstruye
+          con las notas publicadas.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { AlertTriangle } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, ArrowLeft, Database } from "lucide-react";
 
 import { AdminApp } from "@/components/admin/admin-app";
 import type { AdminPost } from "@/components/admin/types";
-import { getAllPosts, getPostBySlug } from "@/lib/posts";
+import { Button } from "@/components/ui/button";
 import { requireAdminUser } from "@/lib/supabase/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabaseAdminPosts } from "@/lib/supabase/posts";
@@ -14,35 +15,32 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-function getMdxSeed(): AdminPost[] {
-  return getAllPosts().map((post) => {
-    const detail = getPostBySlug(post.slug);
-
-    return {
-      id: post.slug,
-      title: post.title,
-      slug: post.slug,
-      description: post.description,
-      content: detail?.content ?? "",
-      cover: post.cover,
-      coverAlt: post.coverAlt,
-      date: post.date,
-      scheduledFor: "",
-      author: post.author,
-      category: post.category.name,
-      tags: post.tags.map((tag) => tag.name),
-      featured: post.featured,
-      status: "published",
-      seoTitle: post.seoTitle,
-      seoDescription: post.seoDescription,
-      updatedAt: post.updatedAt ?? "",
-    };
-  });
-}
-
 export default async function AdminPage() {
   if (!isSupabaseConfigured()) {
-    return <AdminApp initialPosts={getMdxSeed()} persistence="local" />;
+    return (
+      <main className="flex min-h-dvh flex-1 items-center justify-center p-6">
+        <div className="w-full max-w-lg rounded-2xl border border-border/70 bg-card p-6">
+          <Database className="size-6 text-brand" aria-hidden="true" />
+          <h1 className="mt-4 font-serif text-2xl font-medium">
+            Supabase no está configurado
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            El panel necesita la URL del proyecto y la publishable key. Añade
+            estas variables en <code>.env.local</code> o en Vercel y reinicia el
+            servidor:
+          </p>
+          <pre className="mt-4 overflow-x-auto rounded-lg border border-border/70 bg-muted/40 p-3 font-mono text-[0.68rem] leading-relaxed">
+            {`NEXT_PUBLIC_SUPABASE_URL=...\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...`}
+          </pre>
+          <Button asChild variant="outline" className="mt-4">
+            <Link href="/">
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              Volver al sitio
+            </Link>
+          </Button>
+        </div>
+      </main>
+    );
   }
 
   const { supabase, user } = await requireAdminUser();
@@ -66,12 +64,12 @@ export default async function AdminPage() {
             aria-hidden="true"
           />
           <h1 className="mt-4 font-serif text-2xl font-medium">
-            Supabase está configurado, pero la base de datos no responde.
+            La base de datos no responde.
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Revisa que hayas ejecutado el SQL de{" "}
-            <code>supabase/migrations/0001_init.sql</code>, que exista la tabla{" "}
-            <code>posts</code> y que tu usuario tenga el rol <code>admin</code>.
+            Revisa que hayas ejecutado las migraciones de{" "}
+            <code>supabase/migrations</code>, que exista la tabla{" "}
+            <code>posts</code> y que tu perfil tenga el rol <code>admin</code>.
           </p>
           <pre className="mt-4 overflow-x-auto rounded-lg border border-border/70 bg-muted/40 p-3 font-mono text-[0.68rem] text-muted-foreground">
             {loadError}
@@ -81,11 +79,5 @@ export default async function AdminPage() {
     );
   }
 
-  return (
-    <AdminApp
-      initialPosts={posts}
-      persistence="supabase"
-      userEmail={user.email}
-    />
-  );
+  return <AdminApp initialPosts={posts} userEmail={user.email} />;
 }
