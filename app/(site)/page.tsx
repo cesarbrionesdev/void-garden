@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 
 import { FeaturedPost, PostCard, PostCardHorizontal } from "@/components/blog/post-card";
 import { SectionHeader } from "@/components/blog/section-header";
+import { WorkshopSection } from "@/components/blog/workshop-section";
 import { JsonLd } from "@/components/json-ld";
 import { ProfileAvatar } from "@/components/profile/profile-avatar";
 import { VoxelViewer } from "@/components/profile/voxel-viewer";
@@ -15,6 +16,7 @@ import {
 import { createPageMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { absoluteUrl, formatDate } from "@/lib/utils";
+import { getWorkshopPosts } from "@/lib/workshop";
 
 const description =
   "Un cuaderno personal sobre libros, cine, videojuegos, fotografía, música y las historias que se quedan.";
@@ -32,6 +34,7 @@ export default function HomePage() {
   const posts = getAllPosts();
   const categories = getCategories();
   const featured = getFeaturedPosts(3);
+  const workshop = getWorkshopPosts();
   const hero = featured[0];
   const secondary = featured.slice(1);
   const heroSlugs = new Set(featured.map((post) => post.slug));
@@ -202,6 +205,8 @@ export default function HomePage() {
           </div>
         </section>
       ) : null}
+
+      <WorkshopSection posts={workshop} />
 
       {categories.length > 1 ? (
         <section className="border-y border-border/70 bg-muted/30">

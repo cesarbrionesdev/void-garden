@@ -401,6 +401,15 @@ Checklist:
 - Sin credenciales, el `prebuild` no toca nada y el sitio sigue con el MDX manual.
 - Si Supabase falla, el build conserva el MDX existente y avisa. Con `SUPABASE_SYNC_STRICT=1` el build falla en su lugar.
 
+### «En el taller» (notas en progreso)
+
+- Requiere `supabase/migrations/0005_workshop.sql`: añade `posts.in_progress` y la vista pública `workshop_posts`.
+- La vista solo expone `slug`, `title`, `description`, `cover_path`, `cover_alt`, `status` y `updated_at`; el contenido del borrador nunca sale por la API.
+- En el editor, la casilla **En el taller** marca la nota. No hace falta publicarla.
+- El sync lee `workshop_posts` y escribe `content/workshop.json`, que consume `lib/workshop.ts`.
+- La portada del sitio muestra la sección solo si hay notas marcadas.
+- Si la migración no está aplicada, el guardado sigue funcionando (se omite la columna) y el taller queda vacío.
+
 ---
 
 ## 10. Qué no cambia

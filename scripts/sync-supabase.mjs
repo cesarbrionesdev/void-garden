@@ -119,3 +119,46 @@ for (const post of data ?? []) {
 console.log(
   `[supabase] ${written} nota(s) sincronizada(s) en content/posts/supabase.`,
 );
+
+// "En el taller": solo metadatos de las notas marcadas como en progreso.
+// La vista `workshop_posts` no expone el contenido del borrador.
+const workshopFile = path.join(process.cwd(), "content", "workshop.json");
+
+async function syncWorkshop() {
+  const workshopPosts = [];
+
+  try {
+    const { data, error } = await supabase.from("workshop_posts").select("*");
+
+    if (error) {
+      throw error;
+    }
+
+    for (const row of data ?? []) {
+      workshopPosts.push({
+        title: row.title,
+        description: row.description,
+        cover: await downloadCover(row.cover_path, row.slug),
+        coverAlt: row.cover_alt,
+        updatedAt: (row.updated_at ?? "").slice(0, 10),
+        href: row.status === "published" ? `/blog/${row.slug}` : null,
+      });
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    console.warn(
+      message.includes("does not exist") || message.includes("schema cache")
+        ? "[supabase] Falta ejecutar supabase/migrations/0005_workshop.sql; el taller queda vacío."
+        : `[supabase] No se pudo leer el taller: ${message}`,
+    );
+  }
+
+  fs.writeFileSync(
+    workshopFile,
+    `${JSON.stringify({ posts: workshopPosts }, null, 2)}\n`,
+  );
+  console.log(`[supabase] ${workshopPosts.length} nota(s) en el taller.`);
+}
+
+await syncWorkshop();

@@ -27,6 +27,7 @@ export const adminPostSchema = z.object({
   category: z.string().trim().min(2),
   tags: z.array(z.string().trim().min(1)).min(1).max(6),
   featured: z.boolean(),
+  inProgress: z.boolean().default(false),
   status: z.enum(["draft", "scheduled", "published"]),
   date: z.string().regex(datePattern, "Fecha inválida."),
   scheduledFor: z.string().trim().optional(),

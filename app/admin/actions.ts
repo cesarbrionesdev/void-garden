@@ -105,7 +105,7 @@ export async function saveSupabasePost(
       throw new Error("Elige una fecha y hora para programar la nota.");
     }
 
-    const row = {
+    const row: Record<string, unknown> = {
       slug: parsed.slug,
       title: parsed.title,
       description: parsed.description,
@@ -117,6 +117,7 @@ export async function saveSupabasePost(
       tags: parsed.tags,
       status: parsed.status,
       featured: parsed.featured,
+      in_progress: parsed.inProgress,
       published_at:
         parsed.status === "published"
           ? publishedAtFromDate(parsed.date)
@@ -126,11 +127,23 @@ export async function saveSupabasePost(
       seo_description: parsed.seoDescription,
     };
 
-    const query = parsed.id
-      ? supabase.from("posts").update(row).eq("id", parsed.id)
-      : supabase.from("posts").insert({ ...row, id: randomUUID() });
+    const run = () =>
+      parsed.id
+        ? supabase.from("posts").update(row).eq("id", parsed.id).select("*").single()
+        : supabase
+            .from("posts")
+            .insert({ ...row, id: randomUUID() })
+            .select("*")
+            .single();
 
-    const { data, error } = await query.select("*").single();
+    let { data, error } = await run();
+
+    // Si la migración 0005 aún no está aplicada, la columna no existe (42703):
+    // guardamos sin ella en vez de romper el editor.
+    if (error?.code === "42703" && "in_progress" in row) {
+      delete row.in_progress;
+      ({ data, error } = await run());
+    }
 
     if (error) {
       throw new Error(

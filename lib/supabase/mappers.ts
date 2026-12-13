@@ -14,6 +14,7 @@ export type PostRow = {
   tags: string[];
   status: "draft" | "scheduled" | "published" | "archived";
   featured: boolean;
+  in_progress?: boolean | null;
   published_at: string | null;
   scheduled_for: string | null;
   seo_title: string | null;
@@ -42,6 +43,7 @@ export function mapPostRow(row: PostRow): AdminPost {
     category: row.category,
     tags: row.tags ?? [],
     featured: row.featured,
+    inProgress: Boolean(row.in_progress),
     status: row.status === "archived" ? "draft" : row.status,
     seoTitle: row.seo_title ?? "",
     seoDescription: row.seo_description ?? "",

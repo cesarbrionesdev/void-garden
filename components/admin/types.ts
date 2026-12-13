@@ -16,6 +16,7 @@ export type AdminPost = {
   category: string;
   tags: string[];
   featured: boolean;
+  inProgress: boolean;
   status: AdminPostStatus;
   seoTitle: string;
   seoDescription: string;
@@ -47,6 +48,7 @@ export function createEmptyPost(author: string): AdminPost {
     category: "Series",
     tags: [],
     featured: false,
+    inProgress: false,
     status: "draft",
     seoTitle: "",
     seoDescription: "",

@@ -499,6 +499,24 @@ export function AdminEditor({
                 />
                 Destacar en la portada
               </label>
+
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.inProgress}
+                  onChange={(event) =>
+                    update("inProgress", event.target.checked)
+                  }
+                  className="mt-0.5 size-4 accent-[var(--brand)]"
+                />
+                <span>
+                  En el taller
+                  <span className="mt-0.5 block text-[0.6rem] leading-relaxed text-muted-foreground">
+                    Aparece en la portada con foto, título y descripción aunque
+                    no esté publicada.
+                  </span>
+                </span>
+              </label>
             </div>
           </section>
 
