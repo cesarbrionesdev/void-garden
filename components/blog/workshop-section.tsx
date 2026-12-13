@@ -36,11 +36,7 @@ function WorkshopItem({ post }: { post: WorkshopPost }) {
               Leer nota
               <ArrowUpRight className="size-3" aria-hidden="true" />
             </span>
-          ) : (
-            <span className="text-muted-foreground">
-              Te aviso cuando esté lista
-            </span>
-          )}
+          ) : null}
         </span>
       </span>
     </>
