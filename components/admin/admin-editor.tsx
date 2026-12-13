@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   CalendarClock,
   Download,
   Image as ImageIcon,
+  ImagePlus,
   Send,
   Upload,
 } from "lucide-react";
@@ -63,6 +64,11 @@ export function AdminEditor({
   const [coverError, setCoverError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageError, setImageError] = useState("");
+
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -80,6 +86,78 @@ export function AdminEditor({
       scheduledFor:
         status === "scheduled" ? current.scheduledFor : "",
     }));
+  }
+
+  function insertSnippet(snippet: string) {
+    const el = contentRef.current;
+    const content = form.content;
+    const start = el?.selectionStart ?? content.length;
+    const end = el?.selectionEnd ?? start;
+
+    const before = content.slice(0, start);
+    const after = content.slice(end);
+    const prefix = before === "" || before.endsWith("\n\n")
+      ? ""
+      : before.endsWith("\n")
+        ? "\n"
+        : "\n\n";
+
+    const insertion = `${prefix}${snippet}\n\n`;
+    update("content", `${before}${insertion}${after}`);
+
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const position = before.length + insertion.length;
+      el.setSelectionRange(position, position);
+    });
+  }
+
+  async function handleImageUpload(file: File) {
+    setImageError("");
+    setUploadingImage(true);
+
+    try {
+      const supabase = getSupabaseBrowserClient();
+
+      if (!supabase) {
+        throw new Error("Supabase no está configurado.");
+      }
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        throw new Error("La sesión ha caducado. Vuelve a entrar.");
+      }
+
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+      const path = `${user.id}/contenido/${crypto.randomUUID()}-${safeName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("covers")
+        .upload(path, file, { cacheControl: "31536000", upsert: false });
+
+      if (uploadError) {
+        throw new Error(uploadError.message);
+      }
+
+      const { data } = supabase.storage.from("covers").getPublicUrl(path);
+      const alt =
+        file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() ||
+        "Fotografía";
+
+      insertSnippet(`![${alt}](${data.publicUrl})`);
+    } catch (uploadError) {
+      setImageError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "No se pudo subir la imagen.",
+      );
+    } finally {
+      setUploadingImage(false);
+    }
   }
 
   function validate(target: AdminPost) {
@@ -302,12 +380,35 @@ export function AdminEditor({
               <label htmlFor="admin-mdx" className="text-sm font-medium">
                 Contenido MDX
               </label>
-              <span className="text-[0.62rem] text-muted-foreground">
-                Markdown + componentes
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => imageInputRef.current?.click()}
+                  disabled={uploadingImage}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 px-2.5 py-1 text-[0.65rem] font-medium text-muted-foreground transition-colors hover:border-brand/40 hover:text-brand disabled:opacity-60"
+                >
+                  <ImagePlus className="size-3.5" aria-hidden="true" />
+                  {uploadingImage ? "Subiendo…" : "Insertar foto"}
+                </button>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void handleImageUpload(file);
+                    event.target.value = "";
+                  }}
+                />
+                <span className="text-[0.62rem] text-muted-foreground">
+                  Markdown + componentes
+                </span>
+              </div>
             </div>
             <textarea
               id="admin-mdx"
+              ref={contentRef}
               rows={22}
               value={form.content}
               onChange={(event) => update("content", event.target.value)}
@@ -317,6 +418,20 @@ export function AdminEditor({
                 "mt-2 min-h-[28rem] font-mono text-[0.78rem] leading-[1.8]",
               )}
             />
+            {imageError ? (
+              <p className="mt-2 text-[0.65rem] text-destructive" role="alert">
+                {imageError}
+              </p>
+            ) : (
+              <p className="mt-2 text-[0.6rem] leading-relaxed text-muted-foreground">
+                «Insertar foto» sube la imagen a Supabase Storage y añade
+                <code className="mx-1 rounded bg-muted/60 px-1">
+                  ![texto alternativo](url)
+                </code>
+                en la posición del cursor. También puedes pegar la URL de una
+                imagen existente.
+              </p>
+            )}
           </div>
         </div>
 

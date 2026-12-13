@@ -165,8 +165,37 @@ function MdxLink({
   );
 }
 
+export function MdxImage({
+  src,
+  alt,
+  title,
+  ...props
+}: ComponentPropsWithoutRef<"img">) {
+  if (!src) return null;
+
+  return (
+    <figure className="not-prose my-10">
+      {/* eslint-disable-next-line @next/next/no-img-element -- las fotos del autor no traen dimensiones; fijarlas causaría saltos de layout. */}
+      <img
+        src={src}
+        alt={alt ?? ""}
+        loading="lazy"
+        decoding="async"
+        className="w-full rounded-xl border border-border bg-muted"
+        {...props}
+      />
+      {title ? (
+        <figcaption className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
+          {title}
+        </figcaption>
+      ) : null}
+    </figure>
+  );
+}
+
 export const mdxComponents = {
   a: MdxLink,
+  img: MdxImage,
   Callout,
   Figure,
   KeyTakeaways,
