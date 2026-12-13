@@ -68,7 +68,7 @@ export function WorkshopSection({ posts }: { posts: WorkshopPost[] }) {
       <SectionHeader
         eyebrow="Ahora mismo"
         title="En el taller"
-        description="Lo que estoy escribiendo o puliendo estos días. Todavía no está terminado."
+        description="Estas son las notas en las que estoy trabajando ahora mismo. Todavía no están terminadas."
       />
       <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {posts.map((post) => (
