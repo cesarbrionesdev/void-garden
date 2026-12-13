@@ -74,6 +74,8 @@ export default function HomePage() {
 
   return (
     <>
+      <WorkshopSection posts={workshop} />
+
       <section className="relative overflow-hidden border-b border-border/70">
         <div
           className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_oklch,var(--brand)_7%,transparent),transparent_58%)]"
@@ -91,8 +93,6 @@ export default function HomePage() {
           <FeaturedPost post={hero} />
         </div>
       </section>
-
-      <WorkshopSection posts={workshop} />
 
       <section id="sobre-mi" className="container-page py-16 sm:py-20">
         <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-16">
