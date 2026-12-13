@@ -15,8 +15,18 @@ import { adminPostSchema } from "@/lib/supabase/schemas";
 // el cliente solo ve "An error occurred in the Server Components render".
 // Por eso devolvemos un resultado y nunca lanzamos hacia el cliente.
 export type ActionResult<T> =
-  | { ok: true; data: T }
+  | { ok: true; data: T; warning?: string }
   | { ok: false; error: string };
+
+// PostgREST responde 42703 o PGRST204 ("… not in the schema cache") cuando la
+// migración 0005 todavía no se ejecutó en Supabase.
+function isMissingInProgressColumn(
+  error: { code?: string | null; message?: string | null } | null,
+): boolean {
+  if (!error) return false;
+  if (error.code === "42703" || error.code === "PGRST204") return true;
+  return /in_progress/i.test(error.message ?? "");
+}
 
 function ok<T>(data: T): ActionResult<T> {
   return { ok: true, data };
@@ -137,11 +147,14 @@ export async function saveSupabasePost(
             .single();
 
     let { data, error } = await run();
+    let warning: string | undefined;
 
-    // Si la migración 0005 aún no está aplicada, la columna no existe (42703):
-    // guardamos sin ella en vez de romper el editor.
-    if (error?.code === "42703" && "in_progress" in row) {
+    // Si la migración 0005 aún no está aplicada, guardamos sin la columna en
+    // vez de romper el editor, pero avisamos de que el taller no se activó.
+    if (isMissingInProgressColumn(error) && "in_progress" in row) {
       delete row.in_progress;
+      warning =
+        "Nota guardada, pero «En el taller» no se activó: falta ejecutar supabase/migrations/0005_workshop.sql en Supabase.";
       ({ data, error } = await run());
     }
 
@@ -155,7 +168,7 @@ export async function saveSupabasePost(
 
     const post = mapPostRow(data as PostRow);
     await refreshSite(parsed.slug);
-    return ok(post);
+    return warning ? { ok: true, data: post, warning } : ok(post);
   } catch (error) {
     return actionError(error, "No se pudo guardar la nota.");
   }

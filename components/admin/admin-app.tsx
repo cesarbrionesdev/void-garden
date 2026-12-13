@@ -129,11 +129,12 @@ export function AdminApp({
       setEditingPost(null);
       setView("posts");
       showNotice(
-        next.status === "published"
-          ? "Nota publicada."
-          : next.status === "scheduled"
-            ? "Nota programada."
-            : "Borrador guardado.",
+        result.warning ??
+          (next.status === "published"
+            ? "Nota publicada."
+            : next.status === "scheduled"
+              ? "Nota programada."
+              : "Borrador guardado."),
       );
     } catch (error) {
       showNotice(
