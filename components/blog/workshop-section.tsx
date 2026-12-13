@@ -2,59 +2,46 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, PencilRuler } from "lucide-react";
 
-import { SectionHeader } from "@/components/blog/section-header";
 import type { WorkshopPost } from "@/lib/workshop";
-import { formatDate } from "@/lib/utils";
 
-function WorkshopCard({ post }: { post: WorkshopPost }) {
+function WorkshopItem({ post }: { post: WorkshopPost }) {
   const content = (
     <>
-      <div className="relative aspect-[16/10] overflow-hidden bg-muted">
+      <div className="relative size-11 shrink-0 overflow-hidden rounded-md border border-border/70 bg-muted">
         <Image
           src={post.cover}
           alt={post.coverAlt || post.title}
           fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-          className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+          sizes="44px"
+          className="object-cover"
         />
-        <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-background/90 px-2.5 py-1 text-[0.6rem] font-medium text-brand backdrop-blur">
-          <PencilRuler className="size-3" aria-hidden="true" />
-          En progreso
-        </span>
       </div>
-      <div className="flex flex-1 flex-col p-5">
-        <h3 className="font-serif text-xl leading-snug font-medium tracking-[-0.02em]">
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium text-foreground">
           {post.title}
-        </h3>
-        <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
           {post.description}
         </p>
-        <div className="mt-auto flex items-center justify-between gap-3 pt-4 text-[0.68rem] text-muted-foreground">
-          <span>
-            {post.updatedAt ? `Actualizado el ${formatDate(post.updatedAt)}` : ""}
-          </span>
-          {post.href ? (
-            <span className="inline-flex items-center gap-1 font-medium text-brand">
-              Leer
-              <ArrowUpRight className="size-3" aria-hidden="true" />
-            </span>
-          ) : (
-            <span className="font-medium">Pronto</span>
-          )}
-        </div>
       </div>
+      <span className="ml-auto hidden shrink-0 items-center gap-1 text-[0.62rem] font-medium text-muted-foreground sm:inline-flex">
+        {post.href ? "Leer" : "Pronto"}
+        {post.href ? (
+          <ArrowUpRight className="size-3" aria-hidden="true" />
+        ) : null}
+      </span>
     </>
   );
 
-  const className =
-    "group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card transition-colors hover:border-brand/40";
-
   if (!post.href) {
-    return <article className={className}>{content}</article>;
+    return <span className="flex min-w-0 items-center gap-3">{content}</span>;
   }
 
   return (
-    <Link href={post.href} className={className}>
+    <Link
+      href={post.href}
+      className="group flex min-w-0 items-center gap-3 transition-colors hover:text-brand"
+    >
       {content}
     </Link>
   );
@@ -64,16 +51,21 @@ export function WorkshopSection({ posts }: { posts: WorkshopPost[] }) {
   if (posts.length === 0) return null;
 
   return (
-    <section className="container-page py-16 sm:py-20">
-      <SectionHeader
-        eyebrow="Ahora mismo"
-        title="En el taller"
-        description="Estas son las notas en las que estoy trabajando ahora mismo. Todavía no están terminadas."
-      />
-      <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {posts.map((post) => (
-          <WorkshopCard key={`${post.title}-${post.updatedAt}`} post={post} />
-        ))}
+    <section className="border-b border-border/70 bg-muted/20">
+      <div className="container-page py-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+          <p className="flex shrink-0 items-center gap-1.5 text-[0.62rem] font-semibold tracking-[0.18em] text-brand uppercase">
+            <PencilRuler className="size-3" aria-hidden="true" />
+            En el taller
+          </p>
+          <ul className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-8 sm:gap-y-3">
+            {posts.map((post) => (
+              <li key={`${post.title}-${post.updatedAt}`} className="min-w-0 sm:max-w-md">
+                <WorkshopItem post={post} />
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
   );

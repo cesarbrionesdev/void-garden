@@ -43,4 +43,5 @@ next-env.d.ts
 
 # contenido generado desde Supabase en build
 /content/posts/supabase/
+/content/workshop.json
 /public/images/covers/supabase-*

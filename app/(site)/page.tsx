@@ -92,6 +92,8 @@ export default function HomePage() {
         </div>
       </section>
 
+      <WorkshopSection posts={workshop} />
+
       <section id="sobre-mi" className="container-page py-16 sm:py-20">
         <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-16">
           <div className="lg:col-span-4">
@@ -205,8 +207,6 @@ export default function HomePage() {
           </div>
         </section>
       ) : null}
-
-      <WorkshopSection posts={workshop} />
 
       {categories.length > 1 ? (
         <section className="border-y border-border/70 bg-muted/30">
