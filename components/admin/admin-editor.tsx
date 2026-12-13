@@ -214,6 +214,8 @@ export function AdminEditor({
     const target: AdminPost = {
       ...form,
       status,
+      // Al publicar, la nota sale del taller: ya no está "en progreso".
+      inProgress: status === "published" ? false : form.inProgress,
       tags: tagsText
         .split(",")
         .map((tag) => tag.trim())
@@ -503,17 +505,19 @@ export function AdminEditor({
               <label className="flex items-start gap-2 text-sm">
                 <input
                   type="checkbox"
-                  checked={form.inProgress}
+                  checked={form.inProgress && form.status !== "published"}
+                  disabled={form.status === "published"}
                   onChange={(event) =>
                     update("inProgress", event.target.checked)
                   }
-                  className="mt-0.5 size-4 accent-[var(--brand)]"
+                  className="mt-0.5 size-4 accent-[var(--brand)] disabled:opacity-50"
                 />
                 <span>
                   En el taller
                   <span className="mt-0.5 block text-[0.6rem] leading-relaxed text-muted-foreground">
-                    Aparece en la portada con foto, título y descripción aunque
-                    no esté publicada.
+                    {form.status === "published"
+                      ? "Al estar publicada ya no aparece en el taller."
+                      : "Se ve en la portada con foto, título y descripción, sin publicar el contenido. No hace falta cambiar el estado."}
                   </span>
                 </span>
               </label>
