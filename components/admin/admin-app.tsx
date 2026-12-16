@@ -516,7 +516,7 @@ export function AdminApp({
                         : view === "scheduled"
                           ? "Notas que esperan su momento para publicarse."
                           : view === "comments"
-                            ? "Aprueba o rechaza lo que dejan tus lectores."
+                            ? "Revisa lo que dejan tus lectores; los comentarios se publican solos."
                             : "Conexión con Supabase y estado del panel."}
                   </p>
                 </div>

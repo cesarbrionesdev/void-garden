@@ -11,10 +11,10 @@ import { cn } from "@/lib/utils";
 type Filter = "pending" | "approved" | "rejected" | "all";
 
 const filters: Array<{ value: Filter; label: string }> = [
-  { value: "pending", label: "Pendientes" },
-  { value: "approved", label: "Aprobados" },
-  { value: "rejected", label: "Rechazados" },
   { value: "all", label: "Todos" },
+  { value: "approved", label: "Aprobados" },
+  { value: "pending", label: "Pendientes" },
+  { value: "rejected", label: "Rechazados" },
 ];
 
 const statusStyles: Record<AdminComment["status"], string> = {
@@ -40,7 +40,7 @@ export function CommentsPanel({
   onReject: (id: string) => Promise<string | null>;
   onDelete: (id: string) => Promise<string | null>;
 }) {
-  const [filter, setFilter] = useState<Filter>("pending");
+  const [filter, setFilter] = useState<Filter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -112,13 +112,13 @@ export function CommentsPanel({
               aria-hidden="true"
             />
             <p className="mt-4 font-serif text-2xl font-medium">
-              {filter === "pending"
-                ? "No hay comentarios por revisar"
+              {filter === "all"
+                ? "Todavía no hay comentarios"
                 : "No hay comentarios aquí"}
             </p>
             <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-              Cuando alguien comente en una nota, aparecerá aquí para que lo
-              apruebes o lo rechaces.
+              Cuando alguien comente en una nota, aparecerá aquí al instante.
+              Puedes eliminarlo o cambiar su estado.
             </p>
           </div>
         ) : (

@@ -54,6 +54,7 @@ function CommentForm({
   parentName,
   name,
   onNameChange,
+  onPosted,
   onCancel,
   compact = false,
 }: {
@@ -62,6 +63,7 @@ function CommentForm({
   parentName?: string;
   name: string;
   onNameChange: (value: string) => void;
+  onPosted?: () => void;
   onCancel?: () => void;
   compact?: boolean;
 }) {
@@ -111,6 +113,10 @@ function CommentForm({
 
       setBody("");
       setStatus("sent");
+      onPosted?.();
+      // En una respuesta, cerramos el formulario: la respuesta nueva ya
+      // aparece anidada debajo del comentario.
+      if (compact) onCancel?.();
     } catch {
       setStatus("error");
       setErrorMessage("Sin conexión. Revisa tu red e inténtalo otra vez.");
@@ -207,8 +213,8 @@ function CommentForm({
           {status === "sent" ? (
             <span className="text-brand">
               {parentName
-                ? "Gracias. Tu respuesta quedó en espera de aprobación."
-                : "Gracias. Tu comentario quedó en espera de aprobación y aparecerá aquí pronto."}
+                ? "Gracias. Tu respuesta ya está publicada."
+                : "Gracias. Tu comentario ya está publicado."}
             </span>
           ) : status === "error" ? (
             <span className="text-destructive">{errorMessage}</span>
@@ -224,6 +230,7 @@ function CommentThread({
   slug,
   name,
   onNameChange,
+  onPosted,
   replyingTo,
   setReplyingTo,
 }: {
@@ -231,6 +238,7 @@ function CommentThread({
   slug: string;
   name: string;
   onNameChange: (value: string) => void;
+  onPosted: () => void;
   replyingTo: string | null;
   setReplyingTo: (id: string | null) => void;
 }) {
@@ -275,6 +283,7 @@ function CommentThread({
               parentName={node.authorName}
               name={name}
               onNameChange={onNameChange}
+              onPosted={onPosted}
               onCancel={() => setReplyingTo(null)}
               compact
             />
@@ -291,6 +300,7 @@ function CommentThread({
               slug={slug}
               name={name}
               onNameChange={onNameChange}
+              onPosted={onPosted}
               replyingTo={replyingTo}
               setReplyingTo={setReplyingTo}
             />
@@ -306,6 +316,7 @@ export function Comments({ slug }: { slug: string }) {
   const [loadError, setLoadError] = useState(false);
   const [name, setName] = useState("");
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -324,7 +335,9 @@ export function Comments({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, refreshKey]);
+
+  const refresh = () => setRefreshKey((value) => value + 1);
 
   const tree = useMemo(
     () => (comments ? buildTree(comments) : []),
@@ -356,8 +369,8 @@ export function Comments({ slug }: { slug: string }) {
       </div>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         ¿Te gustó, te hizo pensar o no estás de acuerdo? Cuéntamelo, y si
-        quieres responde a quien ya comentó. Los comentarios se revisan antes de
-        publicarse.
+        quieres responde a quien ya comentó. Tu comentario se publica al
+        instante.
       </p>
 
       <div className="mt-6">
@@ -382,6 +395,7 @@ export function Comments({ slug }: { slug: string }) {
                 slug={slug}
                 name={name}
                 onNameChange={setName}
+                onPosted={refresh}
                 replyingTo={replyingTo}
                 setReplyingTo={setReplyingTo}
               />
@@ -390,7 +404,12 @@ export function Comments({ slug }: { slug: string }) {
         )}
       </div>
 
-      <CommentForm slug={slug} name={name} onNameChange={setName} />
+      <CommentForm
+        slug={slug}
+        name={name}
+        onNameChange={setName}
+        onPosted={refresh}
+      />
     </section>
   );
 }

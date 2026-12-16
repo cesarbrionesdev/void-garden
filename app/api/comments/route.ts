@@ -214,11 +214,24 @@ export async function POST(request: Request) {
     post_slug: slug,
     author_name: name,
     body,
-    status: "pending",
+    // Publicación automática: el comentario se ve al instante.
+    status: "approved",
     parent_id: parentId ?? null,
   });
 
   if (error) {
+    // 42501 = RLS bloquea insertar como approved (falta la migración 0008).
+    if (error.code === "42501") {
+      return NextResponse.json(
+        {
+          error: "not_enabled",
+          message:
+            "La publicación automática aún no está activada. Falta ejecutar supabase/migrations/0008_comments_autoapprove.sql.",
+        },
+        { status: 503 },
+      );
+    }
+
     if (isMissingTable(error) || isMissingColumn(error)) {
       return NextResponse.json(
         {
