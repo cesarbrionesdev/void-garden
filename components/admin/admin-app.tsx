@@ -9,19 +9,24 @@ import {
   ExternalLink,
   FileText,
   LayoutDashboard,
+  MessageSquare,
   Plus,
   Search,
   Settings,
 } from "lucide-react";
 
 import {
+  approveComment,
+  deleteComment,
   deleteSupabasePost,
   importMdxPosts,
   publishSupabasePost,
+  rejectComment,
   saveSupabasePost,
   unpublishSupabasePost,
 } from "@/app/admin/actions";
 import { AdminEditor } from "@/components/admin/admin-editor";
+import { CommentsPanel } from "@/components/admin/comments-panel";
 import {
   AdminPostList,
   EmptyPosts,
@@ -33,18 +38,20 @@ import {
   type AdminPostStatus,
 } from "@/components/admin/types";
 import { statusLabels, statusStyles } from "@/components/admin/utils";
+import type { AdminComment } from "@/lib/comments";
 import { Logo } from "@/components/layout/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { siteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
-type View = "overview" | "posts" | "scheduled" | "settings" | "editor";
+type View = "overview" | "posts" | "scheduled" | "comments" | "settings" | "editor";
 
 const viewTitles: Record<Exclude<View, "editor">, string> = {
   overview: "Resumen",
   posts: "Entradas",
   scheduled: "Programadas",
+  comments: "Comentarios",
   settings: "Ajustes",
 };
 
@@ -57,12 +64,15 @@ const filters: Array<{ value: "all" | AdminPostStatus; label: string }> = [
 
 export function AdminApp({
   initialPosts,
+  initialComments,
   userEmail,
 }: {
   initialPosts: AdminPost[];
+  initialComments: AdminComment[];
   userEmail?: string;
 }) {
   const [posts, setPosts] = useState<AdminPost[]>(initialPosts);
+  const [comments, setComments] = useState<AdminComment[]>(initialComments);
   const [view, setView] = useState<View>("overview");
   const [editingPost, setEditingPost] = useState<AdminPost | null>(null);
   const [query, setQuery] = useState("");
@@ -77,6 +87,9 @@ export function AdminApp({
   }, [notice]);
 
   const scheduled = posts.filter((post) => post.status === "scheduled");
+  const pendingComments = comments.filter(
+    (comment) => comment.status === "pending",
+  ).length;
 
   const filteredPosts = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -254,6 +267,64 @@ export function AdminApp({
     }
   }
 
+  async function moderateComment(
+    id: string,
+    action: (id: string) => Promise<
+      { ok: true; data: AdminComment } | { ok: false; error: string }
+    >,
+  ): Promise<string | null> {
+    try {
+      const result = await action(id);
+
+      if (!result.ok) {
+        showNotice(result.error);
+        return result.error;
+      }
+
+      const next = result.data;
+      setComments((current) =>
+        current.map((candidate) => (candidate.id === id ? next : candidate)),
+      );
+      showNotice(
+        next.status === "approved"
+          ? "Comentario aprobado."
+          : "Comentario rechazado.",
+      );
+      return null;
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "No se pudo moderar el comentario.";
+      showNotice(message);
+      return message;
+    }
+  }
+
+  async function removeComment(id: string): Promise<string | null> {
+    try {
+      const result = await deleteComment(id);
+
+      if (!result.ok) {
+        showNotice(result.error);
+        return result.error;
+      }
+
+      setComments((current) =>
+        current.filter((candidate) => candidate.id !== id),
+      );
+      showNotice("Comentario eliminado.");
+      return null;
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "No se pudo eliminar el comentario.";
+      showNotice(message);
+      return message;
+    }
+  }
+
   const navItems: Array<{
     id: Exclude<View, "editor">;
     label: string;
@@ -267,6 +338,12 @@ export function AdminApp({
       label: "Programadas",
       icon: CalendarClock,
       count: scheduled.length,
+    },
+    {
+      id: "comments",
+      label: "Comentarios",
+      icon: MessageSquare,
+      count: pendingComments,
     },
     { id: "settings", label: "Ajustes", icon: Settings },
   ];
@@ -420,7 +497,9 @@ export function AdminApp({
                         ? "Crea, activa, programa y exporta tus notas."
                         : view === "scheduled"
                           ? "Notas que esperan su momento para publicarse."
-                          : "Conexión con Supabase y estado del panel."}
+                          : view === "comments"
+                            ? "Aprueba o rechaza lo que dejan tus lectores."
+                            : "Conexión con Supabase y estado del panel."}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -538,6 +617,15 @@ export function AdminApp({
                     </div>
                   )}
                 </div>
+              ) : null}
+
+              {view === "comments" ? (
+                <CommentsPanel
+                  comments={comments}
+                  onApprove={(id) => moderateComment(id, approveComment)}
+                  onReject={(id) => moderateComment(id, rejectComment)}
+                  onDelete={removeComment}
+                />
               ) : null}
 
               {view === "settings" ? (

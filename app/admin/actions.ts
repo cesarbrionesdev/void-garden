@@ -5,8 +5,13 @@ import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 
 import type { AdminPost } from "@/components/admin/types";
+import type { AdminComment } from "@/lib/comments";
 import { getAllPosts, getPostBySlug } from "@/lib/posts";
 import { requireAdminAction } from "@/lib/supabase/auth";
+import {
+  mapCommentRow,
+  type CommentRow,
+} from "@/lib/supabase/comments";
 import { mapPostRow, type PostRow } from "@/lib/supabase/mappers";
 import { getSupabaseAdminPosts } from "@/lib/supabase/posts";
 import { adminPostSchema } from "@/lib/supabase/schemas";
@@ -308,5 +313,63 @@ export async function importMdxPosts(): Promise<
     return ok({ imported, posts });
   } catch (error) {
     return actionError(error, "No se pudieron importar las notas.");
+  }
+}
+
+const COMMENT_COLUMNS =
+  "id, post_slug, author_name, body, status, created_at";
+
+async function setCommentStatus(
+  id: string,
+  status: "approved" | "rejected",
+): Promise<ActionResult<AdminComment>> {
+  try {
+    const { supabase } = await requireAdminAction();
+    const { data, error } = await supabase
+      .from("comments")
+      .update({
+        status,
+        approved_at: status === "approved" ? new Date().toISOString() : null,
+      })
+      .eq("id", id)
+      .select(COMMENT_COLUMNS)
+      .single();
+
+    if (error) {
+      throw new Error(`No se pudo moderar el comentario: ${error.message}`);
+    }
+
+    return ok(mapCommentRow(data as CommentRow));
+  } catch (error) {
+    return actionError(error, "No se pudo moderar el comentario.");
+  }
+}
+
+export async function approveComment(
+  id: string,
+): Promise<ActionResult<AdminComment>> {
+  return setCommentStatus(id, "approved");
+}
+
+export async function rejectComment(
+  id: string,
+): Promise<ActionResult<AdminComment>> {
+  return setCommentStatus(id, "rejected");
+}
+
+export async function deleteComment(
+  id: string,
+): Promise<ActionResult<null>> {
+  try {
+    const { supabase } = await requireAdminAction();
+    const { error } = await supabase.from("comments").delete().eq("id", id);
+
+    if (error) {
+      throw new Error(`No se pudo eliminar el comentario: ${error.message}`);
+    }
+
+    return ok(null);
+  } catch (error) {
+    return actionError(error, "No se pudo eliminar el comentario.");
   }
 }

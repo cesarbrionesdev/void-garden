@@ -4,9 +4,11 @@ import { AlertTriangle, ArrowLeft, Database } from "lucide-react";
 
 import { AdminApp } from "@/components/admin/admin-app";
 import type { AdminPost } from "@/components/admin/types";
+import type { AdminComment } from "@/lib/comments";
 import { Button } from "@/components/ui/button";
 import { requireAdminUser } from "@/lib/supabase/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { getSupabaseAdminComments } from "@/lib/supabase/comments";
 import { getSupabaseAdminPosts } from "@/lib/supabase/posts";
 
 export const metadata: Metadata = {
@@ -79,5 +81,21 @@ export default async function AdminPage() {
     );
   }
 
-  return <AdminApp initialPosts={posts} userEmail={user.email} />;
+  // La tabla de comentarios puede no existir todavía (migración 0006):
+  // el panel sigue funcionando con la bandeja vacía.
+  let comments: AdminComment[] = [];
+
+  try {
+    comments = await getSupabaseAdminComments(supabase);
+  } catch (error) {
+    console.error("No se pudieron cargar los comentarios", error);
+  }
+
+  return (
+    <AdminApp
+      initialPosts={posts}
+      initialComments={comments}
+      userEmail={user.email}
+    />
+  );
 }

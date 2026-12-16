@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, Cat } from "lucide-react";
 
 import { Breadcrumbs } from "@/components/blog/breadcrumbs";
+import { Comments } from "@/components/blog/comments";
 import { PostNavigation } from "@/components/blog/post-navigation";
 import { ReadingProgress } from "@/components/blog/reading-progress";
 import { RelatedPosts } from "@/components/blog/related-posts";
@@ -186,6 +187,10 @@ export default async function PostPage({ params }: PageProps) {
             </Link>
 
             <PostNavigation previous={previous} next={next} />
+
+            <div className="mt-12">
+              <Comments slug={post.slug} />
+            </div>
           </div>
 
           <div className="mx-auto max-w-5xl">

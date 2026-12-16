@@ -410,6 +410,17 @@ Checklist:
 - La portada del sitio muestra la sección solo si hay notas marcadas.
 - Si la migración no está aplicada, el guardado sigue funcionando (se omite la columna) y el taller queda vacío.
 
+### Comentarios
+
+- Requiere `supabase/migrations/0006_comments.sql`: tabla `comments` con RLS.
+- Cualquiera puede enviar un comentario (nombre + texto, sin cuenta). Entra siempre como `pending`.
+- La API pública es `app/api/comments/route.ts`:
+  - `GET ?slug=...` devuelve solo comentarios `approved`.
+  - `POST` valida con zod, aplica honeypot y límite de 3 envíos / 10 min por IP.
+- La web llama a esa API desde el cliente (`components/blog/comments.tsx`), así que las notas siguen siendo estáticas.
+- En `/admin` hay una vista **Comentarios** para aprobar, rechazar o eliminar. Solo los aprobados se ven en el sitio.
+- No se guarda el correo de quien comenta.
+
 ---
 
 ## 10. Qué no cambia
