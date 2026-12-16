@@ -57,6 +57,14 @@ function isMissingTable(error: { code?: string | null; message?: string | null }
   );
 }
 
+function isMissingColumn(error: { code?: string | null; message?: string | null }) {
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    /column .* does not exist|column .*schema cache/i.test(error.message ?? "")
+  );
+}
+
 export async function GET(request: Request) {
   const slug = new URL(request.url).searchParams.get("slug") ?? "";
 
@@ -70,13 +78,31 @@ export async function GET(request: Request) {
     return NextResponse.json({ comments: [] }, { headers: NO_STORE });
   }
 
-  const { data, error } = await supabase
+  const first = await supabase
     .from("comments")
-    .select("id, author_name, body, created_at")
+    .select("id, author_name, body, created_at, parent_id")
     .eq("post_slug", slug)
     .eq("status", "approved")
     .order("created_at", { ascending: false })
     .limit(200);
+
+  let data: unknown = first.data;
+  let error: { code?: string | null; message?: string | null } | null =
+    first.error;
+
+  // Si la migración 0007 (respuestas) no está aplicada, seguimos sin padre.
+  if (error && isMissingColumn(error)) {
+    const retry = await supabase
+      .from("comments")
+      .select("id, author_name, body, created_at")
+      .eq("post_slug", slug)
+      .eq("status", "approved")
+      .order("created_at", { ascending: false })
+      .limit(200);
+
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     if (!isMissingTable(error)) {
@@ -86,11 +112,20 @@ export async function GET(request: Request) {
     return NextResponse.json({ comments: [] }, { headers: NO_STORE });
   }
 
-  const comments: PublicComment[] = (data ?? []).map((row) => ({
+  const rows = (data ?? []) as Array<{
+    id: string;
+    author_name: string;
+    body: string;
+    created_at: string;
+    parent_id?: string | null;
+  }>;
+
+  const comments: PublicComment[] = rows.map((row) => ({
     id: String(row.id),
     authorName: String(row.author_name),
     body: String(row.body),
     createdAt: String(row.created_at),
+    parentId: row.parent_id ? String(row.parent_id) : null,
   }));
 
   return NextResponse.json({ comments }, { headers: NO_STORE });
@@ -143,11 +178,36 @@ export async function POST(request: Request) {
     );
   }
 
-  const { slug, name, body, website } = parsed.data;
+  const { slug, name, body, parentId, website } = parsed.data;
 
   // Bot: respondemos ok sin guardar nada.
   if (website) {
     return NextResponse.json({ ok: true, pending: true });
+  }
+
+  // Una respuesta solo puede apuntar a un comentario aprobado del mismo post.
+  // La consulta se hace con la clave anónima: RLS solo deja leer aprobados.
+  if (parentId) {
+    const { data: parent, error: parentError } = await supabase
+      .from("comments")
+      .select("id, post_slug")
+      .eq("id", parentId)
+      .eq("status", "approved")
+      .maybeSingle();
+
+    if (
+      parentError ||
+      !parent ||
+      String(parent.post_slug) !== slug
+    ) {
+      return NextResponse.json(
+        {
+          error: "parent_not_found",
+          message: "El comentario al que respondes ya no está disponible.",
+        },
+        { status: 400 },
+      );
+    }
   }
 
   const { error } = await supabase.from("comments").insert({
@@ -155,14 +215,18 @@ export async function POST(request: Request) {
     author_name: name,
     body,
     status: "pending",
+    parent_id: parentId ?? null,
   });
 
   if (error) {
-    if (isMissingTable(error)) {
+    if (isMissingTable(error) || isMissingColumn(error)) {
       return NextResponse.json(
         {
           error: "not_enabled",
-          message: "Los comentarios todavía no están activados.",
+          message:
+            parentId && isMissingColumn(error)
+              ? "Las respuestas todavía no están activadas."
+              : "Los comentarios todavía no están activados.",
         },
         { status: 503 },
       );

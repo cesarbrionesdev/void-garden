@@ -7,6 +7,8 @@ export const commentInputSchema = z.object({
   slug: z.string().trim().min(1).max(SLUG_MAX).regex(SLUG_PATTERN),
   name: z.string().trim().min(2).max(60),
   body: z.string().trim().min(2).max(2_000),
+  // Respuesta a otro comentario (opcional).
+  parentId: z.string().uuid().optional().nullable(),
   // Honeypot: los humanos lo dejan vacío.
   website: z.string().max(1_000).optional(),
 });
@@ -18,15 +20,19 @@ export type PublicComment = {
   authorName: string;
   body: string;
   createdAt: string;
+  parentId: string | null;
 };
+
+export type CommentStatus = "pending" | "approved" | "rejected";
 
 export type AdminComment = {
   id: string;
   postSlug: string;
   authorName: string;
   body: string;
-  status: "pending" | "approved" | "rejected";
+  status: CommentStatus;
   createdAt: string;
+  parentId: string | null;
 };
 
 export function formatCommentDate(iso: string): string {

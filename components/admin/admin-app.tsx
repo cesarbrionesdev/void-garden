@@ -310,8 +310,26 @@ export function AdminApp({
         return result.error;
       }
 
+      // Al borrar un comentario, la FK on delete cascade borra también sus
+      // respuestas; replicamos ese efecto en el estado local.
+      const removed = new Set<string>([id]);
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const comment of comments) {
+          if (
+            comment.parentId &&
+            removed.has(comment.parentId) &&
+            !removed.has(comment.id)
+          ) {
+            removed.add(comment.id);
+            grew = true;
+          }
+        }
+      }
+
       setComments((current) =>
-        current.filter((candidate) => candidate.id !== id),
+        current.filter((candidate) => !removed.has(candidate.id)),
       );
       showNotice("Comentario eliminado.");
       return null;

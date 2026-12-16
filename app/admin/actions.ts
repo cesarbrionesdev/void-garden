@@ -317,7 +317,7 @@ export async function importMdxPosts(): Promise<
 }
 
 const COMMENT_COLUMNS =
-  "id, post_slug, author_name, body, status, created_at";
+  "id, post_slug, author_name, body, status, created_at, parent_id";
 
 async function setCommentStatus(
   id: string,

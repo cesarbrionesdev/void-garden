@@ -420,6 +420,10 @@ Checklist:
 - La web llama a esa API desde el cliente (`components/blog/comments.tsx`), así que las notas siguen siendo estáticas.
 - En `/admin` hay una vista **Comentarios** para aprobar, rechazar o eliminar. Solo los aprobados se ven en el sitio.
 - No se guarda el correo de quien comenta.
+- **Respuestas**: requiere `supabase/migrations/0007_comment_replies.sql` (`parent_id` con `on delete cascade`).
+  - La API solo acepta un `parentId` si apunta a un comentario aprobado del mismo post.
+  - El árbol se arma en el cliente; las respuestas se anidan y se ordenan cronológicamente.
+  - Al eliminar un comentario padre se eliminan sus respuestas.
 
 ---
 

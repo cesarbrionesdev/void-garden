@@ -142,6 +142,11 @@ export function CommentsPanel({
                     >
                       {statusLabels[comment.status]}
                     </span>
+                    {comment.parentId ? (
+                      <span className="rounded-full border border-border/70 px-2 py-0.5 text-[0.6rem] text-muted-foreground">
+                        Respuesta
+                      </span>
+                    ) : null}
                     <span className="text-muted-foreground">
                       {formatCommentDate(comment.createdAt)}
                     </span>
