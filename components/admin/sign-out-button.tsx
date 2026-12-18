@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { Loader2, LogOut } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -39,7 +39,11 @@ export function SignOutButton({
       disabled={loading}
       className={cn("justify-start gap-2", className)}
     >
-      <LogOut className="size-3.5" aria-hidden="true" />
+      {loading ? (
+        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+      ) : (
+        <LogOut className="size-3.5" aria-hidden="true" />
+      )}
       {loading ? "Saliendo…" : label}
     </Button>
   );

@@ -2,6 +2,7 @@ import {
   Download,
   EyeOff,
   Image as ImageIcon,
+  Loader2,
   Pencil,
   Send,
   Trash2,
@@ -19,12 +20,14 @@ import { cn } from "@/lib/utils";
 
 export function AdminPostList({
   posts,
+  busyId = null,
   onEdit,
   onPublish,
   onUnpublish,
   onDelete,
 }: {
   posts: AdminPost[];
+  busyId?: string | null;
   onEdit: (post: AdminPost) => void;
   onPublish: (post: AdminPost) => void;
   onUnpublish: (post: AdminPost) => void;
@@ -32,12 +35,17 @@ export function AdminPostList({
 }) {
   return (
     <div className="min-w-0 overflow-hidden rounded-2xl border border-border/70 bg-card/60">
-      {posts.map((post, index) => (
+      {posts.map((post, index) => {
+        const busy = busyId === post.id;
+
+        return (
         <article
           key={post.id}
+          aria-busy={busy}
           className={cn(
             "group min-w-0 p-4 transition-colors hover:bg-muted/20 sm:p-5",
             index > 0 && "border-t border-border/70",
+            busy && "opacity-70",
           )}
         >
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -87,6 +95,19 @@ export function AdminPostList({
             </div>
 
             <div className="flex shrink-0 items-center gap-1 self-end lg:self-auto">
+              {busy ? (
+                <span
+                  className="inline-flex items-center gap-1.5 px-2 text-[0.65rem] text-muted-foreground"
+                  role="status"
+                >
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Actualizando…
+                </span>
+              ) : (
+                <>
               <Button
                 type="button"
                 variant="ghost"
@@ -144,10 +165,13 @@ export function AdminPostList({
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
               </Button>
+                </>
+              )}
             </div>
           </div>
         </article>
-      ))}
+        );
+      })}
     </div>
   );
 }

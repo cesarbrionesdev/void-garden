@@ -26,6 +26,7 @@ import {
   unpublishSupabasePost,
 } from "@/app/admin/actions";
 import { AdminEditor } from "@/components/admin/admin-editor";
+import { AdminToast, type ToastTone } from "@/components/admin/admin-toast";
 import { CommentsPanel } from "@/components/admin/comments-panel";
 import {
   AdminPostList,
@@ -77,12 +78,20 @@ export function AdminApp({
   const [editingPost, setEditingPost] = useState<AdminPost | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | AdminPostStatus>("all");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{
+    id: number;
+    message: string;
+    tone: ToastTone;
+  } | null>(null);
+  const [busyPostId, setBusyPostId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     if (!notice) return;
-    const timeout = window.setTimeout(() => setNotice(""), 3200);
+    const timeout = window.setTimeout(
+      () => setNotice(null),
+      notice.tone === "error" ? 6000 : 3200,
+    );
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
@@ -105,8 +114,8 @@ export function AdminApp({
     });
   }, [posts, query, filter]);
 
-  function showNotice(message: string) {
-    setNotice(message);
+  function showNotice(message: string, tone: ToastTone = "success") {
+    setNotice({ id: Date.now(), message, tone });
   }
 
   function openNew() {
@@ -126,7 +135,7 @@ export function AdminApp({
       const result = await saveSupabasePost(post);
 
       if (!result.ok) {
-        showNotice(result.error);
+        showNotice(result.error, "error");
         return;
       }
 
@@ -151,19 +160,20 @@ export function AdminApp({
       );
     } catch (error) {
       showNotice(
-        error instanceof Error
-          ? error.message
-          : "No se pudo guardar la nota.",
-      );
+        error instanceof Error ? error.message : "No se pudo guardar la nota.",
+        "error",
+        );
     }
   }
 
   async function publishPost(post: AdminPost) {
+    if (busyPostId) return;
+    setBusyPostId(post.id);
     try {
       const result = await publishSupabasePost(post.id);
 
       if (!result.ok) {
-        showNotice(result.error);
+        showNotice(result.error, "error");
         return;
       }
 
@@ -177,19 +187,22 @@ export function AdminApp({
       showNotice(`«${post.title}» está activa.`);
     } catch (error) {
       showNotice(
-        error instanceof Error
-          ? error.message
-          : "No se pudo publicar la nota.",
+        error instanceof Error ? error.message : "No se pudo publicar la nota.",
+        "error",
       );
+    } finally {
+      setBusyPostId(null);
     }
   }
 
   async function unpublishPost(post: AdminPost) {
+    if (busyPostId) return;
+    setBusyPostId(post.id);
     try {
       const result = await unpublishSupabasePost(post.id);
 
       if (!result.ok) {
-        showNotice(result.error);
+        showNotice(result.error, "error");
         return;
       }
 
@@ -203,10 +216,11 @@ export function AdminApp({
       showNotice(`«${post.title}» pasó a borrador.`);
     } catch (error) {
       showNotice(
-        error instanceof Error
-          ? error.message
-          : "No se pudo despublicar la nota.",
+        error instanceof Error ? error.message : "No se pudo despublicar la nota.",
+        "error",
       );
+    } finally {
+      setBusyPostId(null);
     }
   }
 
@@ -218,7 +232,7 @@ export function AdminApp({
       const result = await importMdxPosts();
 
       if (!result.ok) {
-        showNotice(result.error);
+        showNotice(result.error, "error");
         return;
       }
 
@@ -232,10 +246,9 @@ export function AdminApp({
       );
     } catch (error) {
       showNotice(
-        error instanceof Error
-          ? error.message
-          : "No se pudieron importar las notas.",
-      );
+        error instanceof Error ? error.message : "No se pudieron importar las notas.",
+        "error",
+        );
     } finally {
       setImporting(false);
     }
@@ -246,11 +259,13 @@ export function AdminApp({
       return;
     }
 
+    if (busyPostId) return;
+    setBusyPostId(post.id);
     try {
       const result = await deleteSupabasePost(post.id);
 
       if (!result.ok) {
-        showNotice(result.error);
+        showNotice(result.error, "error");
         return;
       }
 
@@ -260,10 +275,11 @@ export function AdminApp({
       showNotice("Nota eliminada.");
     } catch (error) {
       showNotice(
-        error instanceof Error
-          ? error.message
-          : "No se pudo eliminar la nota.",
+        error instanceof Error ? error.message : "No se pudo eliminar la nota.",
+        "error",
       );
+    } finally {
+      setBusyPostId(null);
     }
   }
 
@@ -277,7 +293,7 @@ export function AdminApp({
       const result = await action(id);
 
       if (!result.ok) {
-        showNotice(result.error);
+        showNotice(result.error, "error");
         return result.error;
       }
 
@@ -296,7 +312,7 @@ export function AdminApp({
         error instanceof Error
           ? error.message
           : "No se pudo moderar el comentario.";
-      showNotice(message);
+      showNotice(message, "error");
       return message;
     }
   }
@@ -306,7 +322,7 @@ export function AdminApp({
       const result = await deleteComment(id);
 
       if (!result.ok) {
-        showNotice(result.error);
+        showNotice(result.error, "error");
         return result.error;
       }
 
@@ -338,7 +354,7 @@ export function AdminApp({
         error instanceof Error
           ? error.message
           : "No se pudo eliminar el comentario.";
-      showNotice(message);
+      showNotice(message, "error");
       return message;
     }
   }
@@ -541,6 +557,7 @@ export function AdminApp({
                 <OverviewView
                   posts={posts}
                   scheduledCount={scheduled.length}
+                  busyId={busyPostId}
                   onNew={openNew}
                   onEdit={openEdit}
                   onPublish={publishPost}
@@ -592,6 +609,7 @@ export function AdminApp({
                     {filteredPosts.length > 0 ? (
                       <AdminPostList
                         posts={filteredPosts}
+                        busyId={busyPostId}
                         onEdit={openEdit}
                         onPublish={publishPost}
                         onUnpublish={unpublishPost}
@@ -614,6 +632,7 @@ export function AdminApp({
                   {scheduled.length > 0 ? (
                     <AdminPostList
                       posts={scheduled}
+                      busyId={busyPostId}
                       onEdit={openEdit}
                       onPublish={publishPost}
                       onUnpublish={unpublishPost}
@@ -659,12 +678,12 @@ export function AdminApp({
       </div>
 
       {notice ? (
-        <div
-          className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full border border-brand/30 bg-card px-4 py-2 text-sm shadow-xl"
-          role="status"
-        >
-          {notice}
-        </div>
+        <AdminToast
+          key={notice.id}
+          message={notice.message}
+          tone={notice.tone}
+          onDismiss={() => setNotice(null)}
+        />
       ) : null}
     </div>
   );
@@ -673,6 +692,7 @@ export function AdminApp({
 function OverviewView({
   posts,
   scheduledCount,
+  busyId,
   onNew,
   onEdit,
   onPublish,
@@ -684,6 +704,7 @@ function OverviewView({
 }: {
   posts: AdminPost[];
   scheduledCount: number;
+  busyId: string | null;
   onNew: () => void;
   onEdit: (post: AdminPost) => void;
   onPublish: (post: AdminPost) => void;
@@ -747,6 +768,7 @@ function OverviewView({
             {recent.length > 0 ? (
               <AdminPostList
                 posts={recent}
+                busyId={busyId}
                 onEdit={onEdit}
                 onPublish={onPublish}
                 onUnpublish={onUnpublish}

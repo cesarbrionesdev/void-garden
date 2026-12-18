@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, MessageSquare, Trash2, X } from "lucide-react";
+import { Check, Loader2, MessageSquare, Trash2, X } from "lucide-react";
 
 import type { AdminComment } from "@/lib/comments";
 import { formatCommentDate } from "@/lib/comments";
@@ -42,7 +42,6 @@ export function CommentsPanel({
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
 
   const counts = useMemo(() => {
     const base = { pending: 0, approved: 0, rejected: 0, all: comments.length };
@@ -61,15 +60,11 @@ export function CommentsPanel({
   async function run(
     id: string,
     action: (id: string) => Promise<string | null>,
-    successMessage: string,
   ) {
     if (busyId) return;
     setBusyId(id);
-    setNotice("");
-
-    const error = await action(id);
+    await action(id);
     setBusyId(null);
-    setNotice(error ?? successMessage);
   }
 
   return (
@@ -94,15 +89,6 @@ export function CommentsPanel({
           </button>
         ))}
       </div>
-
-      {notice ? (
-        <p
-          className="mt-4 rounded-lg border border-brand/25 bg-brand/10 px-3 py-2 text-xs text-brand"
-          role="status"
-        >
-          {notice}
-        </p>
-      ) : null}
 
       <div className="mt-5">
         {visible.length === 0 ? (
@@ -163,13 +149,26 @@ export function CommentsPanel({
                     {comment.body}
                   </p>
 
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2" aria-busy={busy}>
+                    {busy ? (
+                      <span
+                        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                        role="status"
+                      >
+                        <Loader2
+                          className="size-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                        Actualizando…
+                      </span>
+                    ) : (
+                      <>
                     {comment.status !== "approved" ? (
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() =>
-                          run(comment.id, onApprove, "Comentario aprobado.")
+                          run(comment.id, onApprove)
                         }
                         className="inline-flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/10 px-2.5 py-1.5 text-xs font-medium text-brand transition-colors hover:bg-brand/20 disabled:opacity-50"
                       >
@@ -182,7 +181,7 @@ export function CommentsPanel({
                         type="button"
                         disabled={busy}
                         onClick={() =>
-                          run(comment.id, onReject, "Comentario rechazado.")
+                          run(comment.id, onReject)
                         }
                         className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
                       >
@@ -195,7 +194,7 @@ export function CommentsPanel({
                       disabled={busy}
                       onClick={() => {
                         if (window.confirm("¿Eliminar este comentario para siempre?")) {
-                          void run(comment.id, onDelete, "Comentario eliminado.");
+                          void run(comment.id, onDelete);
                         }
                       }}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/30 px-2.5 py-1.5 text-xs text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
@@ -203,6 +202,8 @@ export function CommentsPanel({
                       <Trash2 className="size-3.5" aria-hidden="true" />
                       Eliminar
                     </button>
+                      </>
+                    )}
                   </div>
                 </li>
               );

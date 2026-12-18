@@ -299,7 +299,7 @@ export function AdminEditor({
           <Button
             type="button"
             onClick={() => handleSave("save")}
-            disabled={saving || uploadingCover}
+            disabled={saving || uploadingCover || uploadingImage}
           >
             {saving ? "Guardando…" : "Guardar"}
           </Button>
@@ -738,7 +738,7 @@ export function AdminEditor({
             type="button"
             variant="outline"
             onClick={() => handleSave("schedule")}
-            disabled={saving || uploadingCover}
+            disabled={saving || uploadingCover || uploadingImage}
           >
             <CalendarClock className="size-4" aria-hidden="true" />
             Programar
@@ -746,7 +746,7 @@ export function AdminEditor({
           <Button
             type="button"
             onClick={() => handleSave("publish")}
-            disabled={saving || uploadingCover}
+            disabled={saving || uploadingCover || uploadingImage}
           >
             <Send className="size-4" aria-hidden="true" />
             {saving ? "Publicando…" : "Publicar ahora"}
