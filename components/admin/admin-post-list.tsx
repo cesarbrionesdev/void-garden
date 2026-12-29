@@ -1,5 +1,7 @@
+import Link from "next/link";
 import {
   Download,
+  ExternalLink,
   EyeOff,
   Image as ImageIcon,
   Loader2,
@@ -8,7 +10,13 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { AdminPost, AdminPostBusyAction } from "./types";
 import {
   downloadMdx,
@@ -36,8 +44,9 @@ export function AdminPostList({
   const anyBusy = Boolean(busy);
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-2xl border border-border/70 bg-card/60">
-      {posts.map((post, index) => {
+    <TooltipProvider delayDuration={250}>
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-border/70 bg-card/60">
+        {posts.map((post, index) => {
         const isBusy = busy?.id === post.id;
         const activeAction = isBusy ? busy.action : null;
         const rowDisabled = anyBusy;
@@ -99,111 +108,180 @@ export function AdminPostList({
             </div>
 
             <div className="flex shrink-0 items-center gap-1 self-end lg:self-auto">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => onEdit(post)}
-                disabled={rowDisabled}
-                aria-label={`Editar ${post.title}`}
-                title="Editar"
-              >
-                <Pencil className="size-3.5" aria-hidden="true" />
-              </Button>
-
-              {post.status === "published" ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => onUnpublish(post)}
-                  disabled={rowDisabled}
-                  aria-label={
-                    activeAction === "unpublish"
-                      ? `Despublicando ${post.title}`
-                      : `Despublicar ${post.title}`
-                  }
-                  title={
-                    activeAction === "unpublish"
-                      ? "Despublicando…"
-                      : "Despublicar"
-                  }
-                >
-                  {activeAction === "unpublish" ? (
-                    <Loader2
-                      className="size-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <EyeOff className="size-3.5" aria-hidden="true" />
-                  )}
-                </Button>
+              {post.status === "published" && post.slug ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link
+                      href={`/blog/${post.slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Ver el artículo ${post.title}`}
+                      className={buttonVariants({
+                        variant: "ghost",
+                        size: "icon-sm",
+                      })}
+                    >
+                      <ExternalLink
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">Ver artículo</TooltipContent>
+                </Tooltip>
               ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => onPublish(post)}
-                  disabled={rowDisabled}
-                  aria-label={
-                    activeAction === "publish"
-                      ? `Publicando ${post.title}`
-                      : `Publicar ${post.title}`
-                  }
-                  title={
-                    activeAction === "publish"
-                      ? "Publicando…"
-                      : "Publicar ahora"
-                  }
-                >
-                  {activeAction === "publish" ? (
-                    <Loader2
-                      className="size-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Send className="size-3.5" aria-hidden="true" />
-                  )}
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      tabIndex={0}
+                      aria-label={`No se puede ver «${post.title}»: publícala primero`}
+                      className="inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled
+                        aria-hidden="true"
+                      >
+                        <ExternalLink
+                          className="size-3.5"
+                          aria-hidden="true"
+                        />
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    Publica la nota para verla en el sitio
+                  </TooltipContent>
+                </Tooltip>
               )}
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => downloadMdx(post)}
-                disabled={rowDisabled}
-                aria-label={`Exportar ${post.title} como MDX`}
-                title="Exportar MDX"
-              >
-                <Download className="size-3.5" aria-hidden="true" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => onEdit(post)}
+                    disabled={rowDisabled}
+                    aria-label={`Editar ${post.title}`}
+                  >
+                    <Pencil className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">Editar</TooltipContent>
+              </Tooltip>
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => onDelete(post)}
-                disabled={rowDisabled}
-                aria-label={
-                  activeAction === "delete"
-                    ? `Eliminando ${post.title}`
-                    : `Eliminar ${post.title}`
-                }
-                title={
-                  activeAction === "delete" ? "Eliminando…" : "Eliminar"
-                }
-                className="text-muted-foreground hover:text-destructive"
-              >
-                {activeAction === "delete" ? (
-                  <Loader2
-                    className="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Trash2 className="size-3.5" aria-hidden="true" />
-                )}
-              </Button>
+              {post.status === "published" ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => onUnpublish(post)}
+                      disabled={rowDisabled}
+                      aria-label={
+                        activeAction === "unpublish"
+                          ? `Despublicando ${post.title}`
+                          : `Despublicar ${post.title}`
+                      }
+                    >
+                      {activeAction === "unpublish" ? (
+                        <Loader2
+                          className="size-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <EyeOff className="size-3.5" aria-hidden="true" />
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    {activeAction === "unpublish"
+                      ? "Despublicando…"
+                      : "Despublicar"}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => onPublish(post)}
+                      disabled={rowDisabled}
+                      aria-label={
+                        activeAction === "publish"
+                          ? `Publicando ${post.title}`
+                          : `Publicar ${post.title}`
+                      }
+                    >
+                      {activeAction === "publish" ? (
+                        <Loader2
+                          className="size-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Send className="size-3.5" aria-hidden="true" />
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    {activeAction === "publish"
+                      ? "Publicando…"
+                      : "Publicar ahora"}
+                  </TooltipContent>
+                </Tooltip>
+              )}
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => downloadMdx(post)}
+                    disabled={rowDisabled}
+                    aria-label={`Exportar ${post.title} como MDX`}
+                  >
+                    <Download className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">Exportar MDX</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => onDelete(post)}
+                    disabled={rowDisabled}
+                    aria-label={
+                      activeAction === "delete"
+                        ? `Eliminando ${post.title}`
+                        : `Eliminar ${post.title}`
+                    }
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    {activeAction === "delete" ? (
+                      <Loader2
+                        className="size-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  {activeAction === "delete" ? "Eliminando…" : "Eliminar"}
+                </TooltipContent>
+              </Tooltip>
               {isBusy ? (
                 <span className="sr-only" role="status">
                   {activeAction === "publish"
@@ -217,8 +295,9 @@ export function AdminPostList({
           </div>
         </article>
         );
-      })}
-    </div>
+        })}
+      </div>
+    </TooltipProvider>
   );
 }
 

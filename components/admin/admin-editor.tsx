@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
   Download,
+  ExternalLink,
   Image as ImageIcon,
   ImagePlus,
   Loader2,
@@ -379,6 +381,18 @@ export function AdminEditor({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {form.status === "published" && form.slug ? (
+            <Button asChild variant="outline">
+              <Link
+                href={`/blog/${form.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink className="size-4" aria-hidden="true" />
+                Ver artículo
+              </Link>
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"
