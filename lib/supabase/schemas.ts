@@ -25,7 +25,10 @@ export const adminPostSchema = z.object({
     .min(5, "El texto alternativo es demasiado corto."),
   author: z.string().trim().min(2).optional(),
   category: z.string().trim().min(2),
-  tags: z.array(z.string().trim().min(1)).min(1).max(6),
+  tags: z
+    .array(z.string().trim().min(1))
+    .min(1, "Añade al menos una etiqueta.")
+    .max(6, "Máximo 6 etiquetas por nota."),
   featured: z.boolean(),
   inProgress: z.boolean().default(false),
   status: z.enum(["draft", "scheduled", "published"]),

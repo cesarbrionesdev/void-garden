@@ -202,6 +202,9 @@ export function AdminEditor({
 
   function validate(target: AdminPost) {
     if (!target.title.trim()) return "La nota necesita un título.";
+    if (target.title.trim().length < 5) {
+      return "El título debe tener al menos 5 caracteres.";
+    }
     if (!target.slug.trim()) return "La nota necesita un slug.";
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(target.slug)) {
       return "El slug solo puede usar minúsculas, números y guiones.";
@@ -216,7 +219,16 @@ export function AdminEditor({
     if (!target.coverAlt.trim()) {
       return "La portada necesita un texto alternativo.";
     }
+    if (target.coverAlt.trim().length < 5) {
+      return "El texto alternativo debe tener al menos 5 caracteres.";
+    }
     if (!target.content.trim()) return "La nota está vacía.";
+    if (target.tags.length < 1) {
+      return "Añade al menos una etiqueta.";
+    }
+    if (target.tags.length > 6) {
+      return "Máximo 6 etiquetas por nota. Quita alguna o combínalas.";
+    }
     if (target.seoTitle.length < 10) {
       return "El título SEO debe tener al menos 10 caracteres.";
     }
@@ -318,6 +330,10 @@ export function AdminEditor({
     form.seoDescription.length > 0 &&
     (form.seoDescription.length < 50 ||
       form.seoDescription.length > SEO_DESCRIPTION_MAX);
+  const tagsCount = tagsText
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean).length;
 
   const statusBadge = statusLabels[form.status];
 
@@ -777,9 +793,21 @@ export function AdminEditor({
                 </select>
               </div>
               <div>
-                <label htmlFor="admin-tags" className="text-xs text-muted-foreground">
-                  Etiquetas separadas por comas
-                </label>
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="admin-tags" className="text-xs text-muted-foreground">
+                    Etiquetas separadas por comas
+                  </label>
+                  <span
+                    className={cn(
+                      "text-[0.6rem]",
+                      tagsCount > 6
+                        ? "text-destructive"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {tagsCount}/6
+                  </span>
+                </div>
                 <Input
                   id="admin-tags"
                   value={tagsText}
