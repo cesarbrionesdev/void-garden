@@ -1,5 +1,7 @@
 export type AdminPostStatus = "draft" | "scheduled" | "published";
 
+export type AdminPostBusyAction = "publish" | "unpublish" | "delete";
+
 import { todayLocal } from "@/lib/utils";
 
 export type AdminPost = {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Database } from "lucide-react";
 
 import { AdminApp } from "@/components/admin/admin-app";
+import { RetryButton } from "@/components/admin/retry-button";
 import type { AdminPost } from "@/components/admin/types";
 import type { AdminComment } from "@/lib/comments";
 import { Button } from "@/components/ui/button";
@@ -47,17 +48,25 @@ export default async function AdminPage() {
 
   const { supabase, user } = await requireAdminUser();
 
-  let posts: AdminPost[] | null = null;
   let loadError: string | null = null;
+  let posts: AdminPost[] = [];
 
-  try {
-    posts = await getSupabaseAdminPosts(supabase);
-  } catch (error) {
+  // Cargamos notas y comentarios en paralelo para reducir el tiempo de espera.
+  const [postsResult, commentsResult] = await Promise.allSettled([
+    getSupabaseAdminPosts(supabase),
+    getSupabaseAdminComments(supabase),
+  ]);
+
+  if (postsResult.status === "fulfilled") {
+    posts = postsResult.value;
+  } else {
     loadError =
-      error instanceof Error ? error.message : "Error desconocido";
+      postsResult.reason instanceof Error
+        ? postsResult.reason.message
+        : "Error desconocido";
   }
 
-  if (!posts) {
+  if (loadError) {
     return (
       <main className="flex min-h-dvh flex-1 items-center justify-center p-6">
         <div className="w-full max-w-lg rounded-2xl border border-destructive/25 bg-card p-6">
@@ -72,10 +81,20 @@ export default async function AdminPage() {
             Revisa que hayas ejecutado las migraciones de{" "}
             <code>supabase/migrations</code>, que exista la tabla{" "}
             <code>posts</code> y que tu perfil tenga el rol <code>admin</code>.
+            Si acabas de corregirlo, vuelve a intentarlo.
           </p>
           <pre className="mt-4 overflow-x-auto rounded-lg border border-border/70 bg-muted/40 p-3 font-mono text-[0.68rem] text-muted-foreground">
             {loadError}
           </pre>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <RetryButton />
+            <Button asChild variant="outline">
+              <Link href="/">
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                Volver al sitio
+              </Link>
+            </Button>
+          </div>
         </div>
       </main>
     );
@@ -85,10 +104,13 @@ export default async function AdminPage() {
   // el panel sigue funcionando con la bandeja vacía.
   let comments: AdminComment[] = [];
 
-  try {
-    comments = await getSupabaseAdminComments(supabase);
-  } catch (error) {
-    console.error("No se pudieron cargar los comentarios", error);
+  if (commentsResult.status === "fulfilled") {
+    comments = commentsResult.value;
+  } else {
+    console.error(
+      "No se pudieron cargar los comentarios",
+      commentsResult.reason,
+    );
   }
 
   return (

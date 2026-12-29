@@ -117,7 +117,7 @@ La URL también puede configurarse con la variable de entorno:
 NEXT_PUBLIC_SITE_URL=https://tu-dominio.com
 ```
 
-Se usa para canonical, Open Graph, sitemap, robots y JSON-LD. No pongas una barra final. En local, si no defines la variable, se usa `https://voidgarden.blog` como valor de ejemplo. **Cambia ese valor antes de desplegar** o define `NEXT_PUBLIC_SITE_URL` en Vercel.
+Se usa para canonical, Open Graph, sitemap, robots y JSON-LD. No pongas una barra final. En local, si no defines la variable, se usa `https://void-garden.vercel.app` como valor por defecto. **Cambia ese valor antes de desplegar** o define `NEXT_PUBLIC_SITE_URL` en Vercel.
 
 El correo de contacto está en `siteConfig.email`. El formulario no envía nada a un servidor: prepara un `mailto:` en el cliente.
 
@@ -695,9 +695,9 @@ La ruta del `cover` debe empezar por `/images/` y el archivo debe existir dentro
 
 Dos archivos comparten `slug`. Cambia uno. El nombre del archivo no basta si los slugs coinciden.
 
-### Las URLs salen con `voidgarden.blog`
+### Las URLs salen con `void-garden.vercel.app`
 
-Define `NEXT_PUBLIC_SITE_URL` en `.env.local` y en Vercel. El valor de ejemplo solo existe para que el build funcione sin configuración.
+Define `NEXT_PUBLIC_SITE_URL` en `.env.local` y en Vercel con tu dominio final. El valor por defecto solo existe para que el build funcione sin configuración.
 
 ### La nota no aparece
 

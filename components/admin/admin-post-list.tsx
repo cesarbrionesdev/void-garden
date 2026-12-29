@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { AdminPost } from "./types";
+import type { AdminPost, AdminPostBusyAction } from "./types";
 import {
   downloadMdx,
   postTiming,
@@ -20,32 +20,36 @@ import { cn } from "@/lib/utils";
 
 export function AdminPostList({
   posts,
-  busyId = null,
+  busy = null,
   onEdit,
   onPublish,
   onUnpublish,
   onDelete,
 }: {
   posts: AdminPost[];
-  busyId?: string | null;
+  busy?: { id: string; action: AdminPostBusyAction } | null;
   onEdit: (post: AdminPost) => void;
   onPublish: (post: AdminPost) => void;
   onUnpublish: (post: AdminPost) => void;
   onDelete: (post: AdminPost) => void;
 }) {
+  const anyBusy = Boolean(busy);
+
   return (
     <div className="min-w-0 overflow-hidden rounded-2xl border border-border/70 bg-card/60">
       {posts.map((post, index) => {
-        const busy = busyId === post.id;
+        const isBusy = busy?.id === post.id;
+        const activeAction = isBusy ? busy.action : null;
+        const rowDisabled = anyBusy;
 
         return (
         <article
           key={post.id}
-          aria-busy={busy}
+          aria-busy={isBusy}
           className={cn(
             "group min-w-0 p-4 transition-colors hover:bg-muted/20 sm:p-5",
             index > 0 && "border-t border-border/70",
-            busy && "opacity-70",
+            isBusy && "bg-brand/5",
           )}
         >
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -95,24 +99,12 @@ export function AdminPostList({
             </div>
 
             <div className="flex shrink-0 items-center gap-1 self-end lg:self-auto">
-              {busy ? (
-                <span
-                  className="inline-flex items-center gap-1.5 px-2 text-[0.65rem] text-muted-foreground"
-                  role="status"
-                >
-                  <Loader2
-                    className="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  Actualizando…
-                </span>
-              ) : (
-                <>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => onEdit(post)}
+                disabled={rowDisabled}
                 aria-label={`Editar ${post.title}`}
                 title="Editar"
               >
@@ -125,10 +117,26 @@ export function AdminPostList({
                   variant="ghost"
                   size="icon-sm"
                   onClick={() => onUnpublish(post)}
-                  aria-label={`Despublicar ${post.title}`}
-                  title="Despublicar"
+                  disabled={rowDisabled}
+                  aria-label={
+                    activeAction === "unpublish"
+                      ? `Despublicando ${post.title}`
+                      : `Despublicar ${post.title}`
+                  }
+                  title={
+                    activeAction === "unpublish"
+                      ? "Despublicando…"
+                      : "Despublicar"
+                  }
                 >
-                  <EyeOff className="size-3.5" aria-hidden="true" />
+                  {activeAction === "unpublish" ? (
+                    <Loader2
+                      className="size-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <EyeOff className="size-3.5" aria-hidden="true" />
+                  )}
                 </Button>
               ) : (
                 <Button
@@ -136,10 +144,26 @@ export function AdminPostList({
                   variant="ghost"
                   size="icon-sm"
                   onClick={() => onPublish(post)}
-                  aria-label={`Publicar ${post.title}`}
-                  title="Publicar ahora"
+                  disabled={rowDisabled}
+                  aria-label={
+                    activeAction === "publish"
+                      ? `Publicando ${post.title}`
+                      : `Publicar ${post.title}`
+                  }
+                  title={
+                    activeAction === "publish"
+                      ? "Publicando…"
+                      : "Publicar ahora"
+                  }
                 >
-                  <Send className="size-3.5" aria-hidden="true" />
+                  {activeAction === "publish" ? (
+                    <Loader2
+                      className="size-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Send className="size-3.5" aria-hidden="true" />
+                  )}
                 </Button>
               )}
 
@@ -148,6 +172,7 @@ export function AdminPostList({
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => downloadMdx(post)}
+                disabled={rowDisabled}
                 aria-label={`Exportar ${post.title} como MDX`}
                 title="Exportar MDX"
               >
@@ -159,14 +184,35 @@ export function AdminPostList({
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => onDelete(post)}
-                aria-label={`Eliminar ${post.title}`}
-                title="Eliminar"
+                disabled={rowDisabled}
+                aria-label={
+                  activeAction === "delete"
+                    ? `Eliminando ${post.title}`
+                    : `Eliminar ${post.title}`
+                }
+                title={
+                  activeAction === "delete" ? "Eliminando…" : "Eliminar"
+                }
                 className="text-muted-foreground hover:text-destructive"
               >
-                <Trash2 className="size-3.5" aria-hidden="true" />
+                {activeAction === "delete" ? (
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                )}
               </Button>
-                </>
-              )}
+              {isBusy ? (
+                <span className="sr-only" role="status">
+                  {activeAction === "publish"
+                    ? "Publicando…"
+                    : activeAction === "unpublish"
+                      ? "Despublicando…"
+                      : "Eliminando…"}
+                </span>
+              ) : null}
             </div>
           </div>
         </article>
@@ -209,7 +255,17 @@ export function EmptyPosts({
               onClick={onImport}
               disabled={importing}
             >
-              {importing ? "Importando…" : "Importar notas MDX"}
+              {importing ? (
+                <>
+                  <Loader2
+                    className="size-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Importando…
+                </>
+              ) : (
+                "Importar notas MDX"
+              )}
             </Button>
           ) : null}
         </div>

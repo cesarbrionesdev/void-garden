@@ -41,7 +41,10 @@ export function CommentsPanel({
   onDelete: (id: string) => Promise<string | null>;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{
+    id: string;
+    action: "approve" | "reject" | "delete";
+  } | null>(null);
 
   const counts = useMemo(() => {
     const base = { pending: 0, approved: 0, rejected: 0, all: comments.length };
@@ -59,12 +62,16 @@ export function CommentsPanel({
 
   async function run(
     id: string,
+    kind: "approve" | "reject" | "delete",
     action: (id: string) => Promise<string | null>,
   ) {
-    if (busyId) return;
-    setBusyId(id);
-    await action(id);
-    setBusyId(null);
+    if (busy) return;
+    setBusy({ id, action: kind });
+    try {
+      await action(id);
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
@@ -110,11 +117,17 @@ export function CommentsPanel({
         ) : (
           <ul className="space-y-3">
             {visible.map((comment) => {
-              const busy = busyId === comment.id;
+              const isBusy = busy?.id === comment.id;
+              const activeAction = isBusy ? busy.action : null;
+              const anyBusy = Boolean(busy);
               return (
                 <li
                   key={comment.id}
-                  className="rounded-xl border border-border/70 bg-card/40 p-4"
+                  aria-busy={isBusy}
+                  className={cn(
+                    "rounded-xl border border-border/70 bg-card/40 p-4 transition-colors",
+                    isBusy && "border-brand/30 bg-brand/5",
+                  )}
                 >
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                     <span className="font-medium text-foreground">
@@ -149,61 +162,72 @@ export function CommentsPanel({
                     {comment.body}
                   </p>
 
-                  <div className="mt-4 flex flex-wrap gap-2" aria-busy={busy}>
-                    {busy ? (
-                      <span
-                        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-                        role="status"
-                      >
-                        <Loader2
-                          className="size-3.5 animate-spin"
-                          aria-hidden="true"
-                        />
-                        Actualizando…
-                      </span>
-                    ) : (
-                      <>
+                  <div className="mt-4 flex flex-wrap gap-2" aria-busy={isBusy}>
                     {comment.status !== "approved" ? (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={anyBusy}
                         onClick={() =>
-                          run(comment.id, onApprove)
+                          run(comment.id, "approve", onApprove)
                         }
                         className="inline-flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/10 px-2.5 py-1.5 text-xs font-medium text-brand transition-colors hover:bg-brand/20 disabled:opacity-50"
                       >
-                        <Check className="size-3.5" aria-hidden="true" />
-                        Aprobar
+                        {activeAction === "approve" ? (
+                          <Loader2
+                            className="size-3.5 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Check className="size-3.5" aria-hidden="true" />
+                        )}
+                        {activeAction === "approve" ? "Aprobando…" : "Aprobar"}
                       </button>
                     ) : null}
                     {comment.status !== "rejected" ? (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={anyBusy}
                         onClick={() =>
-                          run(comment.id, onReject)
+                          run(comment.id, "reject", onReject)
                         }
                         className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
                       >
-                        <X className="size-3.5" aria-hidden="true" />
-                        Rechazar
+                        {activeAction === "reject" ? (
+                          <Loader2
+                            className="size-3.5 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <X className="size-3.5" aria-hidden="true" />
+                        )}
+                        {activeAction === "reject" ? "Rechazando…" : "Rechazar"}
                       </button>
                     ) : null}
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={anyBusy}
                       onClick={() => {
                         if (window.confirm("¿Eliminar este comentario para siempre?")) {
-                          void run(comment.id, onDelete);
+                          void run(comment.id, "delete", onDelete);
                         }
                       }}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/30 px-2.5 py-1.5 text-xs text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
                     >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                      Eliminar
+                      {activeAction === "delete" ? (
+                        <Loader2
+                          className="size-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      )}
+                      {activeAction === "delete" ? "Eliminando…" : "Eliminar"}
                     </button>
-                      </>
-                    )}
+                    {isBusy ? (
+                      <span className="sr-only" role="status">
+                        Actualizando el comentario…
+                      </span>
+                    ) : null}
                   </div>
                 </li>
               );

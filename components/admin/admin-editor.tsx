@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarClock,
   Download,
   Image as ImageIcon,
   ImagePlus,
+  Loader2,
   Send,
   Upload,
 } from "lucide-react";
@@ -58,22 +60,60 @@ export function AdminEditor({
     scheduledFor: toDatetimeLocal(post.scheduledFor),
   });
   const [tagsText, setTagsText] = useState(post.tags.join(", "));
+  const [initialTags] = useState(post.tags.join(", "));
+  const [initialSnapshot] = useState(() =>
+    JSON.stringify({
+      ...post,
+      scheduledFor: toDatetimeLocal(post.scheduledFor),
+    }),
+  );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [uploadingCover, setUploadingCover] = useState(false);
   const [coverError, setCoverError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [savingMode, setSavingMode] = useState<SaveMode | null>(null);
+  const saving = savingMode !== null;
 
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState("");
+
+  const dirty = useMemo(
+    () =>
+      JSON.stringify(form) !== initialSnapshot || tagsText !== initialTags,
+    [form, tagsText, initialSnapshot, initialTags],
+  );
 
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
+
+  useEffect(() => {
+    if (!dirty) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [dirty]);
+
+  function handleCancel() {
+    if (saving) return;
+    if (
+      dirty &&
+      !window.confirm("Hay cambios sin guardar. ¿Quieres salir igualmente?")
+    ) {
+      return;
+    }
+    onCancel();
+  }
 
   function update<K extends keyof AdminPost>(key: K, value: AdminPost[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -195,8 +235,19 @@ export function AdminEditor({
     return "";
   }
 
+  function showValidationError(message: string) {
+    setError(message);
+    requestAnimationFrame(() => {
+      errorRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      errorRef.current?.focus({ preventScroll: true });
+    });
+  }
+
   async function handleSave(mode: SaveMode) {
-    if (saving || uploadingCover) return;
+    if (saving || uploadingCover || uploadingImage) return;
 
     const today = todayLocal();
     const status: AdminPostStatus =
@@ -236,19 +287,37 @@ export function AdminEditor({
 
     const validation = validate(target);
     if (validation) {
-      setError(validation);
+      showValidationError(validation);
       return;
     }
 
     setError("");
-    setSaving(true);
+    setSavingMode(mode);
 
     try {
       await onSave(target);
     } finally {
-      setSaving(false);
+      setSavingMode(null);
     }
   }
+
+  const saveLabel =
+    savingMode === "publish"
+      ? "Publicando…"
+      : savingMode === "schedule"
+        ? "Programando…"
+        : savingMode === "save"
+          ? "Guardando…"
+          : null;
+
+  const descriptionLength = form.description.trim().length;
+  const descriptionInvalid =
+    descriptionLength > 0 &&
+    (descriptionLength < 40 || descriptionLength > 220);
+  const seoDescriptionInvalid =
+    form.seoDescription.length > 0 &&
+    (form.seoDescription.length < 50 ||
+      form.seoDescription.length > SEO_DESCRIPTION_MAX);
 
   const statusBadge = statusLabels[form.status];
 
@@ -258,8 +327,9 @@ export function AdminEditor({
         <div>
           <button
             type="button"
-            onClick={onCancel}
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            onClick={handleCancel}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             Volver a las entradas
@@ -280,18 +350,32 @@ export function AdminEditor({
             <span className="text-[0.62rem] text-muted-foreground">
               {isNew ? "Aún no guardada" : `/${form.slug}`}
             </span>
+            {dirty ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[0.62rem] text-amber-500">
+                <span
+                  className="size-1.5 rounded-full bg-current"
+                  aria-hidden="true"
+                />
+                Cambios sin guardar
+              </span>
+            ) : null}
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => downloadMdx(form)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => downloadMdx(form)}
+            disabled={saving}
+          >
             <Download className="size-4" aria-hidden="true" />
             Exportar MDX
           </Button>
           <Button
             type="button"
             variant="outline"
-            onClick={onCancel}
+            onClick={handleCancel}
             disabled={saving}
           >
             Cancelar
@@ -301,17 +385,26 @@ export function AdminEditor({
             onClick={() => handleSave("save")}
             disabled={saving || uploadingCover || uploadingImage}
           >
-            {saving ? "Guardando…" : "Guardar"}
+            {savingMode === "save" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : null}
+            {savingMode === "save" ? "Guardando…" : "Guardar"}
           </Button>
         </div>
       </div>
 
       {error ? (
         <p
-          className="mt-5 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          ref={errorRef}
+          tabIndex={-1}
+          className="mt-5 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive outline-none"
           role="alert"
         >
-          {error}
+          <AlertTriangle
+            className="mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{error}</span>
         </p>
       ) : null}
 
@@ -363,7 +456,14 @@ export function AdminEditor({
               <label htmlFor="admin-description" className="text-sm font-medium">
                 Descripción
               </label>
-              <span className="text-[0.62rem] text-muted-foreground">
+              <span
+                className={cn(
+                  "text-[0.62rem]",
+                  descriptionInvalid
+                    ? "text-destructive"
+                    : "text-muted-foreground",
+                )}
+              >
                 {form.description.length}/220
               </span>
             </div>
@@ -389,7 +489,14 @@ export function AdminEditor({
                   disabled={uploadingImage}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 px-2.5 py-1 text-[0.65rem] font-medium text-muted-foreground transition-colors hover:border-brand/40 hover:text-brand disabled:opacity-60"
                 >
-                  <ImagePlus className="size-3.5" aria-hidden="true" />
+                  {uploadingImage ? (
+                    <Loader2
+                      className="size-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <ImagePlus className="size-3.5" aria-hidden="true" />
+                  )}
                   {uploadingImage ? "Subiendo…" : "Insertar foto"}
                 </button>
                 <input
@@ -564,13 +671,26 @@ export function AdminEditor({
                 className={cn(fieldClass, "mt-1.5")}
               />
             </div>
-            <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border/80 px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-brand/40 hover:text-brand">
-              <Upload className="size-3.5" aria-hidden="true" />
-              Subir portada (vista previa)
+            <label
+              className={cn(
+                "mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border/80 px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-brand/40 hover:text-brand",
+                (uploadingCover || saving) && "pointer-events-none opacity-60",
+              )}
+            >
+              {uploadingCover ? (
+                <Loader2
+                  className="size-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Upload className="size-3.5" aria-hidden="true" />
+              )}
+              {uploadingCover ? "Subiendo portada…" : "Subir portada (vista previa)"}
               <input
                 type="file"
                 accept="image/*"
                 className="sr-only"
+                disabled={uploadingCover || saving}
                 onChange={async (event) => {
                   const file = event.target.files?.[0];
                   if (!file) return;
@@ -612,6 +732,7 @@ export function AdminEditor({
                       .getPublicUrl(path);
                     update("cover", data.publicUrl);
                   } catch (uploadError) {
+                    setPreviewUrl(null);
                     setCoverError(
                       uploadError instanceof Error
                         ? uploadError.message
@@ -689,7 +810,15 @@ export function AdminEditor({
                   <label htmlFor="admin-seo-title" className="text-xs text-muted-foreground">
                     Título SEO
                   </label>
-                  <span className="text-[0.6rem] text-muted-foreground">
+                  <span
+                    className={cn(
+                      "text-[0.6rem]",
+                      form.seoTitle.length > 0 &&
+                        form.seoTitle.length < 10
+                        ? "text-destructive"
+                        : "text-muted-foreground",
+                    )}
+                  >
                     {form.seoTitle.length}/{SEO_TITLE_MAX}
                   </span>
                 </div>
@@ -707,7 +836,14 @@ export function AdminEditor({
                   <label htmlFor="admin-seo-description" className="text-xs text-muted-foreground">
                     Descripción SEO
                   </label>
-                  <span className="text-[0.6rem] text-muted-foreground">
+                  <span
+                    className={cn(
+                      "text-[0.6rem]",
+                      seoDescriptionInvalid
+                        ? "text-destructive"
+                        : "text-muted-foreground",
+                    )}
+                  >
                     {form.seoDescription.length}/{SEO_DESCRIPTION_MAX}
                   </span>
                 </div>
@@ -740,19 +876,33 @@ export function AdminEditor({
             onClick={() => handleSave("schedule")}
             disabled={saving || uploadingCover || uploadingImage}
           >
-            <CalendarClock className="size-4" aria-hidden="true" />
-            Programar
+            {savingMode === "schedule" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <CalendarClock className="size-4" aria-hidden="true" />
+            )}
+            {savingMode === "schedule" ? "Programando…" : "Programar"}
           </Button>
           <Button
             type="button"
             onClick={() => handleSave("publish")}
             disabled={saving || uploadingCover || uploadingImage}
           >
-            <Send className="size-4" aria-hidden="true" />
-            {saving ? "Publicando…" : "Publicar ahora"}
+            {savingMode === "publish" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Send className="size-4" aria-hidden="true" />
+            )}
+            {savingMode === "publish" ? "Publicando…" : "Publicar ahora"}
           </Button>
         </div>
       </div>
+
+      {saveLabel && saving ? (
+        <p className="sr-only" role="status" aria-live="polite">
+          {saveLabel}
+        </p>
+      ) : null}
     </div>
   );
 }

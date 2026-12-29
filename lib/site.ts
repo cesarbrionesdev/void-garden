@@ -4,7 +4,7 @@ export const siteConfig = {
   tagline: "Series, películas, libros y la vida de un ingeniero.",
   description:
     "Un cuaderno personal de Cesar Briones sobre series, películas, libros, videojuegos y las historias que se quedan.",
-  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://voidgarden.blog").replace(
+  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://void-garden.vercel.app").replace(
     /\/$/,
     "",
   ),
